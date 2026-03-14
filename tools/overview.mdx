@@ -1,0 +1,148 @@
+---
+title: Validation Tools
+description: Scripts and utilities for validating PayGate integrations
+---
+
+The PayGate Platform includes a suite of validation scripts to help you test, audit, and verify your integration before going live.
+
+## Available Tools
+
+<CardGroup cols={2}>
+  <Card
+    title="Request Validation"
+    icon="check-circle"
+    href="/tools/validate-request"
+  >
+    Validate and build PayGate API requests locally with comprehensive parameter checking
+  </Card>
+  
+  <Card
+    title="Worker Audit"
+    icon="search"
+    href="/tools/audit-worker"
+  >
+    Audit Cloudflare worker configuration for common issues and misconfigurations
+  </Card>
+  
+  <Card
+    title="Source Checks"
+    icon="link"
+    href="/tools/check-sources"
+  >
+    Verify PayGate API endpoints and documentation sources are reachable
+  </Card>
+  
+  <Card
+    title="Preflight Checks"
+    icon="rocket"
+    href="/tools/preflight-checks"
+  >
+    Runtime preflight validation of all critical PayGate services
+  </Card>
+</CardGroup>
+
+## When to Use Each Tool
+
+### Request Validation
+
+Use `validate_paygate_request.py` when:
+- Building request URLs for the first time
+- Testing parameter combinations locally
+- Validating callback URLs and wallet addresses
+- Debugging request formatting issues
+- Generating example requests for testing
+
+### Worker Audit
+
+Use `audit_worker_config.sh` when:
+- Deploying a new Cloudflare worker
+- Updating worker configuration
+- Troubleshooting CORS or routing issues
+- Verifying all placeholders have been replaced
+- Checking for sample wallet addresses in production code
+
+### Source Checks
+
+Use `check_paygate_sources.sh` when:
+- Verifying PayGate API availability
+- Checking documentation accessibility
+- Testing network connectivity to PayGate services
+- Monitoring API health status
+- Validating GitHub repository access
+
+### Preflight Checks
+
+Use `paygate_preflight.sh` when:
+- Running deployment pipelines
+- Performing pre-release validation
+- Checking service availability before critical operations
+- Auditing worker files as part of deployment
+- Generating health check reports
+
+## Requirements
+
+All validation tools require:
+
+- **Python 3.7+** (for `validate_paygate_request.py`)
+- **Bash 4.0+** (for shell scripts)
+- **curl** - HTTP client
+- **jq** - JSON processor
+- **ripgrep (rg)** - Pattern matching
+
+Install dependencies:
+
+```bash
+# macOS
+brew install curl jq ripgrep
+
+# Ubuntu/Debian
+sudo apt-get install curl jq ripgrep
+
+# Fedora/RHEL
+sudo dnf install curl jq ripgrep
+```
+
+## Quick Start
+
+```bash
+# Navigate to scripts directory
+cd scripts/
+
+# Validate a wallet request
+python validate_paygate_request.py \
+  --mode wallet \
+  --address 0xYourWalletAddress \
+  --callback 'https://merchant.example.com/callback?order_id=123'
+
+# Audit your worker configuration
+bash audit_worker_config.sh ../worker.js
+
+# Check PayGate source availability
+bash check_paygate_sources.sh
+
+# Run complete preflight checks
+bash paygate_preflight.sh
+
+# Run preflight with worker audit
+bash paygate_preflight.sh ../worker.js
+```
+
+## Best Practices
+
+<AccordionGroup>
+  <Accordion title="Run validation before deployment">
+    Always run `validate_paygate_request.py` to test your request URLs locally before integrating them into production code. This catches parameter errors early.
+  </Accordion>
+  
+  <Accordion title="Audit workers in CI/CD pipelines">
+    Include `audit_worker_config.sh` in your continuous integration pipeline to prevent deploying workers with sample placeholders or configuration errors.
+  </Accordion>
+  
+  <Accordion title="Monitor source availability">
+    Run `check_paygate_sources.sh` periodically to ensure all PayGate endpoints and documentation remain accessible from your infrastructure.
+  </Accordion>
+  
+  <Accordion title="Use preflight checks as smoke tests">
+    Execute `paygate_preflight.sh` as a smoke test after deployments to verify that all critical PayGate services are operational.
+  </Accordion>
+</AccordionGroup>

@@ -1,0 +1,522 @@
+---
+title: "Supported Coins"
+description: "Query supported cryptocurrencies, networks, and minimum amounts"
+---
+
+## Overview
+
+PayGate supports a wide range of cryptocurrencies across multiple blockchain networks. Use these endpoints to query the complete catalog of supported coins, their minimum transaction amounts, current prices, and network details.
+
+## Ticker Format
+
+PayGate uses a consistent ticker format to identify cryptocurrencies:
+
+**Layer-1 coins** (native blockchain assets):
+```
+btc
+eth
+sol
+ltc
+doge
+bitcoincash
+```
+
+**Layer-2 tokens** (network/token format):
+```
+erc20/usdc
+erc20/usdt
+bep20/usdc
+polygon/usdc
+polygon/usdt
+trc20/usdt
+trc20/usdc
+sol/usdc
+arbitrum/usdc
+base/usdc
+optimism/usdc
+avax-c/usdc
+linea/usdc
+monad/usdc
+```
+
+## Base Minimum Catalog
+
+Retrieve the complete catalog of supported cryptocurrencies with minimum transaction amounts for standard (non-affiliate) flows.
+
+### Endpoint
+
+```
+GET https://api.paygate.to/crypto/info.php
+```
+
+### Response Structure
+
+The response is a nested JSON object organized by network, containing coin details:
+
+<ResponseField name="[Network Name]" type="object" required>
+  Network group (e.g., "Bitcoin", "Ethereum", "Polygon")
+  
+  <ResponseField name="[ticker]" type="object" required>
+    Cryptocurrency details
+    
+    <ResponseField name="coin" type="string" required>
+      Full coin name
+    </ResponseField>
+    
+    <ResponseField name="logo" type="string" required>
+      URL to coin logo image
+    </ResponseField>
+    
+    <ResponseField name="ticker" type="string" required>
+      Coin ticker identifier
+    </ResponseField>
+    
+    <ResponseField name="minimum_transaction_coin" type="string" required>
+      Minimum transaction amount in crypto
+    </ResponseField>
+  </ResponseField>
+</ResponseField>
+
+### Example Request
+
+```bash
+curl "https://api.paygate.to/crypto/info.php"
+```
+
+### Example Response (truncated)
+
+```json
+{
+  "Bitcoin": {
+    "btc": {
+      "coin": "Bitcoin",
+      "logo": "https://api.paygate.to/img/coins/btc.png",
+      "ticker": "btc",
+      "minimum_transaction_coin": "0.00010640"
+    }
+  },
+  "Ethereum": {
+    "erc20/usdc": {
+      "coin": "Ethereum USD Coin",
+      "logo": "https://api.paygate.to/img/coins/usdc.png",
+      "ticker": "erc20/usdc",
+      "minimum_transaction_coin": "3.5"
+    },
+    "erc20/usdt": {
+      "coin": "Ethereum Tether",
+      "logo": "https://api.paygate.to/img/coins/usdt.png",
+      "ticker": "erc20/usdt",
+      "minimum_transaction_coin": "3.5"
+    }
+  },
+  "Polygon": {
+    "polygon/usdc": {
+      "coin": "Polygon USD Coin",
+      "logo": "https://api.paygate.to/img/coins/usdc.png",
+      "ticker": "polygon/usdc",
+      "minimum_transaction_coin": "0.665"
+    },
+    "polygon/usdt": {
+      "coin": "Polygon Tether",
+      "logo": "https://api.paygate.to/img/coins/usdt.png",
+      "ticker": "polygon/usdt",
+      "minimum_transaction_coin": "0.665"
+    }
+  },
+  "Solana": {
+    "sol/usdc": {
+      "coin": "Solana USD Coin",
+      "logo": "https://api.paygate.to/img/coins/usdc.png",
+      "ticker": "sol/usdc",
+      "minimum_transaction_coin": "1.33"
+    }
+  },
+  "TRON": {
+    "trc20/usdt": {
+      "coin": "TRON Tether",
+      "logo": "https://api.paygate.to/img/coins/usdt.png",
+      "ticker": "trc20/usdt",
+      "minimum_transaction_coin": "1.5"
+    },
+    "trc20/usdc": {
+      "coin": "TRON USD Coin",
+      "logo": "https://api.paygate.to/img/coins/usdc.png",
+      "ticker": "trc20/usdc",
+      "minimum_transaction_coin": "1.5"
+    }
+  },
+  "BNB Chain": {
+    "bep20/usdc": {
+      "coin": "BNB Chain USD Coin",
+      "logo": "https://api.paygate.to/img/coins/usdc.png",
+      "ticker": "bep20/usdc",
+      "minimum_transaction_coin": "0.75"
+    }
+  },
+  "Arbitrum": {
+    "arbitrum/usdc": {
+      "coin": "Arbitrum USD Coin",
+      "logo": "https://api.paygate.to/img/coins/usdc.png",
+      "ticker": "arbitrum/usdc",
+      "minimum_transaction_coin": "1.2"
+    }
+  },
+  "Base": {
+    "base/usdc": {
+      "coin": "Base USD Coin",
+      "logo": "https://api.paygate.to/img/coins/usdc.png",
+      "ticker": "base/usdc",
+      "minimum_transaction_coin": "1.0"
+    }
+  },
+  "Optimism": {
+    "optimism/usdc": {
+      "coin": "Optimism USD Coin",
+      "logo": "https://api.paygate.to/img/coins/usdc.png",
+      "ticker": "optimism/usdc",
+      "minimum_transaction_coin": "1.2"
+    }
+  }
+}
+```
+
+## Affiliate Minimum Catalog
+
+Retrieve the complete catalog with affiliate-adjusted minimum amounts. Affiliate minimums are approximately 25.5% higher than base minimums due to multi-wallet forwarding costs.
+
+### Endpoint
+
+```
+GET https://api.paygate.to/crypto/aff-info.php
+```
+
+### Response Structure
+
+Same structure as the base catalog, but with higher minimum amounts.
+
+### Example Request
+
+```bash
+curl "https://api.paygate.to/crypto/aff-info.php"
+```
+
+### Example Response (truncated)
+
+```json
+{
+  "Bitcoin": {
+    "btc": {
+      "coin": "Bitcoin",
+      "logo": "https://api.paygate.to/img/coins/btc.png",
+      "ticker": "btc",
+      "minimum_transaction_coin": "0.00013353"
+    }
+  },
+  "Polygon": {
+    "polygon/usdc": {
+      "coin": "Polygon USD Coin",
+      "logo": "https://api.paygate.to/img/coins/usdc.png",
+      "ticker": "polygon/usdc",
+      "minimum_transaction_coin": "0.835"
+    }
+  },
+  "Solana": {
+    "sol/usdc": {
+      "coin": "Solana USD Coin",
+      "logo": "https://api.paygate.to/img/coins/usdc.png",
+      "ticker": "sol/usdc",
+      "minimum_transaction_coin": "1.669"
+    }
+  },
+  "TRON": {
+    "trc20/usdt": {
+      "coin": "TRON Tether",
+      "logo": "https://api.paygate.to/img/coins/usdt.png",
+      "ticker": "trc20/usdt",
+      "minimum_transaction_coin": "1.883"
+    }
+  }
+}
+```
+
+### Affiliate Multiplier
+
+**Formula:** `affiliate_minimum = base_minimum × 1.255`
+
+**Example calculations:**
+- Base: 0.665 USDC → Affiliate: 0.835 USDC
+- Base: 1.33 USDC → Affiliate: 1.669 USDC
+- Base: 0.00010640 BTC → Affiliate: 0.00013353 BTC
+
+## Single Coin Info (Base)
+
+Retrieve details for a specific cryptocurrency including minimum amount, name, and current fiat prices.
+
+### Endpoint
+
+```
+GET https://api.paygate.to/crypto/{ticker}/info.php
+```
+
+### Path Parameters
+
+<ParamField path="ticker" type="string" required>
+  Cryptocurrency ticker (e.g., `btc`, `polygon/usdc`, `trc20/usdt`)
+</ParamField>
+
+### Response
+
+<ResponseField name="coin" type="string" required>
+  Full coin name
+</ResponseField>
+
+<ResponseField name="minimum" type="string" required>
+  Minimum transaction amount in crypto. Amounts below this can get stuck in the receiving address.
+</ResponseField>
+
+<ResponseField name="prices" type="object" required>
+  Current fiat exchange rates for this cryptocurrency
+</ResponseField>
+
+### Example Request
+
+```bash
+curl "https://api.paygate.to/crypto/sol/usdc/info.php"
+```
+
+### Example Response
+
+```json
+{
+  "coin": "Solana USD Coin",
+  "minimum": "1.33",
+  "prices": {
+    "USD": "1.00",
+    "EUR": "0.92",
+    "GBP": "0.79",
+    "CAD": "1.36",
+    "AUD": "1.52"
+  }
+}
+```
+
+## Single Coin Info (Affiliate)
+
+Retrieve affiliate-adjusted details for a specific cryptocurrency.
+
+### Endpoint
+
+```
+GET https://api.paygate.to/crypto/{ticker}/aff-info.php
+```
+
+### Path Parameters
+
+<ParamField path="ticker" type="string" required>
+  Cryptocurrency ticker
+</ParamField>
+
+### Response
+
+Same structure as base info, but with affiliate-adjusted minimum.
+
+### Example Request
+
+```bash
+curl "https://api.paygate.to/crypto/polygon/usdc/aff-info.php"
+```
+
+### Example Response
+
+```json
+{
+  "coin": "Polygon USD Coin",
+  "minimum": "0.835",
+  "prices": {
+    "USD": "1.00",
+    "EUR": "0.92",
+    "GBP": "0.79"
+  }
+}
+```
+
+## Minimum Amount Comparison
+
+Here's a comparison of base vs. affiliate minimums for popular cryptocurrencies:
+
+| Cryptocurrency | Base Minimum | Affiliate Minimum | Difference |
+| --- | --- | --- | --- |
+| Bitcoin (btc) | 0.00010640 | 0.00013353 | +25.5% |
+| Polygon USDC | 0.665 | 0.835 | +25.5% |
+| Solana USDC | 1.33 | 1.669 | +25.5% |
+| TRON USDT | 1.5 | 1.883 | +25.5% |
+| Ethereum USDC | 3.5 | 4.393 | +25.5% |
+| BNB Chain USDC | 0.75 | 0.941 | +25.5% |
+
+## Why Minimums Exist
+
+<Warning>
+  **Critical:** Amounts below the minimum threshold can get stuck in the temporary receiving address because the forwarding cost exceeds the payment value.
+</Warning>
+
+Minimums exist to ensure:
+
+1. **Blockchain fees are covered:** Each forwarding transaction incurs gas/network fees
+2. **Economic viability:** Payments must be large enough to profitably process
+3. **Multi-wallet splits:** Affiliate flows require multiple forwarding transactions
+
+**Always validate payment amounts against the appropriate minimum:**
+- Use `/info.php` endpoints for standard flows
+- Use `/aff-info.php` endpoints for affiliate flows
+
+## Network Details
+
+### Layer-1 Blockchains
+
+<CardGroup cols={2}>
+  <Card title="Bitcoin" icon="bitcoin">
+    Native BTC, SegWit addresses supported
+  </Card>
+  <Card title="Ethereum" icon="ethereum">
+    Native ETH and ERC-20 tokens
+  </Card>
+  <Card title="Solana" icon="circle">
+    Native SOL and SPL tokens
+  </Card>
+  <Card title="TRON" icon="circle">
+    Native TRX and TRC-20 tokens
+  </Card>
+  <Card title="Litecoin" icon="circle">
+    Native LTC (MWEB not supported)
+  </Card>
+  <Card title="Dogecoin" icon="circle">
+    Native DOGE
+  </Card>
+</CardGroup>
+
+### EVM-Compatible Networks
+
+These networks share the same wallet addresses (EVM standard):
+
+- **Ethereum** (erc20/usdc, erc20/usdt)
+- **BNB Chain** (bep20/usdc, bep20/usdt)
+- **Polygon** (polygon/usdc, polygon/usdt)
+- **Arbitrum** (arbitrum/usdc)
+- **Base** (base/usdc)
+- **Optimism** (optimism/usdc)
+- **Avalanche C-Chain** (avax-c/usdc)
+- **Linea** (linea/usdc)
+- **Monad** (monad/usdc)
+
+<Note>
+  **EVM wallet sharing:** For hosted checkout, you can provide a single `evm` wallet address that works for all EVM-compatible networks.
+</Note>
+
+## Unsupported Features
+
+<Warning>
+  **Litecoin MWEB is not supported.** Only standard Litecoin addresses are accepted.
+</Warning>
+
+<Warning>
+  **Wrong-token/wrong-network recovery** is limited to TRC-20 and EVM-based chains. Sending Bitcoin to an Ethereum address cannot be recovered.
+</Warning>
+
+## Integration Example
+
+Here's how to dynamically validate a payment amount against the appropriate minimum:
+
+```javascript
+const validatePaymentAmount = async (ticker, amount, isAffiliate = false) => {
+  // Choose the appropriate info endpoint
+  const endpoint = isAffiliate
+    ? `https://api.paygate.to/crypto/${ticker}/aff-info.php`
+    : `https://api.paygate.to/crypto/${ticker}/info.php`;
+
+  const response = await fetch(endpoint);
+  const info = await response.json();
+
+  const minimum = parseFloat(info.minimum);
+  const paymentAmount = parseFloat(amount);
+
+  if (paymentAmount < minimum) {
+    throw new Error(
+      `Payment amount ${amount} ${ticker} is below minimum ${info.minimum}`
+    );
+  }
+
+  return {
+    valid: true,
+    coin: info.coin,
+    minimum: info.minimum,
+    amount: amount
+  };
+};
+
+// Usage examples
+try {
+  // Standard flow
+  await validatePaymentAmount('polygon/usdc', '1.5', false);
+  console.log('Valid payment amount');
+
+  // Affiliate flow
+  await validatePaymentAmount('polygon/usdc', '1.5', true);
+  console.log('Valid affiliate payment amount');
+} catch (error) {
+  console.error('Validation failed:', error.message);
+}
+```
+
+## Building a Coin Selector
+
+Use the catalog endpoints to build a dynamic coin selector UI:
+
+```javascript
+const buildCoinSelector = async (isAffiliate = false) => {
+  const endpoint = isAffiliate
+    ? 'https://api.paygate.to/crypto/aff-info.php'
+    : 'https://api.paygate.to/crypto/info.php';
+
+  const response = await fetch(endpoint);
+  const catalog = await response.json();
+
+  // Flatten the nested structure
+  const coins = [];
+  for (const [network, networkCoins] of Object.entries(catalog)) {
+    for (const [ticker, details] of Object.entries(networkCoins)) {
+      coins.push({
+        network: network,
+        ticker: details.ticker,
+        name: details.coin,
+        logo: details.logo,
+        minimum: details.minimum_transaction_coin
+      });
+    }
+  }
+
+  return coins;
+};
+
+// Usage
+const coins = await buildCoinSelector();
+coins.forEach(coin => {
+  console.log(`${coin.name} (${coin.ticker}): min ${coin.minimum}`);
+});
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Self-Hosted Flow" icon="code" href="/api/crypto/self-hosted-flow">
+    Build per-coin checkout
+  </Card>
+  <Card title="Hosted Checkout" icon="browser" href="/api/crypto/hosted-checkout">
+    Use multi-coin payment page
+  </Card>
+  <Card title="Affiliate Flows" icon="users" href="/api/crypto/affiliate-flows">
+    Split payments with affiliates
+  </Card>
+  <Card title="Overview" icon="book" href="/api/crypto/overview">
+    Crypto Gateway overview
+  </Card>
+</CardGroup>

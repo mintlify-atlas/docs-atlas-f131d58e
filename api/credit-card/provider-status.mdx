@@ -1,0 +1,447 @@
+---
+title: Provider Status
+description: Query live provider availability, status, and minimum amounts
+---
+
+## Overview
+
+The provider-status endpoint returns real-time information about all available payment providers, including their current operational status and minimum payment amounts.
+
+<Note>
+  **Always use live provider data**
+  
+  Provider availability, status, and minimums change frequently. Always query this endpoint for current data rather than hard-coding provider lists.
+</Note>
+
+## Endpoint
+
+```
+GET https://api.paygate.to/control/provider-status
+```
+
+### Request
+
+No parameters required.
+
+```bash
+curl "https://api.paygate.to/control/provider-status"
+```
+
+### Response
+
+<ResponseField name="providers" type="array">
+  Array of provider objects containing availability information.
+  
+  <Expandable title="Provider object fields">
+    <ResponseField name="id" type="string">
+      Provider identifier used in checkout URLs (e.g., `stripe`, `moonpay`, `wert`).
+    </ResponseField>
+    
+    <ResponseField name="provider_name" type="string">
+      Human-readable provider name for display.
+    </ResponseField>
+    
+    <ResponseField name="status" type="string">
+      Current operational status:
+      - `active` - Fully operational
+      - `unstable` - May experience issues
+      - `redirected` - Redirects to another provider
+    </ResponseField>
+    
+    <ResponseField name="minimum_currency" type="string">
+      Currency code for the minimum amount (e.g., `USD`, `EUR`, `CAD`, `INR`).
+    </ResponseField>
+    
+    <ResponseField name="minimum_amount" type="number">
+      Minimum payment amount in the specified currency.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example Response
+
+```json
+{
+  "providers": [
+    {
+      "id": "wert",
+      "provider_name": "Wert.io",
+      "status": "active",
+      "minimum_currency": "USD",
+      "minimum_amount": 1
+    },
+    {
+      "id": "stripe",
+      "provider_name": "Stripe (USA)",
+      "status": "active",
+      "minimum_currency": "USD",
+      "minimum_amount": 2
+    },
+    {
+      "id": "rampnetwork",
+      "provider_name": "ramp.network",
+      "status": "active",
+      "minimum_currency": "USD",
+      "minimum_amount": 4
+    },
+    {
+      "id": "robinhood",
+      "provider_name": "Robinhood (USA)",
+      "status": "active",
+      "minimum_currency": "USD",
+      "minimum_amount": 5
+    },
+    {
+      "id": "revolut",
+      "provider_name": "Revolut (EU/EEA)",
+      "status": "active",
+      "minimum_currency": "EUR",
+      "minimum_amount": 6
+    },
+    {
+      "id": "moonpay",
+      "provider_name": "MoonPay",
+      "status": "active",
+      "minimum_currency": "USD",
+      "minimum_amount": 20
+    },
+    {
+      "id": "mercuryo",
+      "provider_name": "mercuryo.io",
+      "status": "unstable",
+      "minimum_currency": "USD",
+      "minimum_amount": 30
+    },
+    {
+      "id": "upi",
+      "provider_name": "UPI/IMPS",
+      "status": "active",
+      "minimum_currency": "INR",
+      "minimum_amount": 1600
+    },
+    {
+      "id": "interac",
+      "provider_name": "Interac",
+      "status": "active",
+      "minimum_currency": "CAD",
+      "minimum_amount": 100
+    },
+    {
+      "id": "alchemypay",
+      "provider_name": "Alchemy Pay",
+      "status": "redirected",
+      "minimum_currency": "USD",
+      "minimum_amount": 50
+    }
+  ]
+}
+```
+
+## Provider Status Values
+
+### active
+
+Provider is fully operational and accepting payments.
+
+```json
+{
+  "id": "stripe",
+  "provider_name": "Stripe (USA)",
+  "status": "active",
+  "minimum_currency": "USD",
+  "minimum_amount": 2
+}
+```
+
+### unstable
+
+Provider may experience issues or downtime. Consider showing a warning or using alternative providers.
+
+```json
+{
+  "id": "mercuryo",
+  "provider_name": "mercuryo.io",
+  "status": "unstable",
+  "minimum_currency": "USD",
+  "minimum_amount": 30
+}
+```
+
+### redirected
+
+Provider redirects to another service. May still be functional but could have a different user experience.
+
+```json
+{
+  "id": "alchemypay",
+  "provider_name": "Alchemy Pay",
+  "status": "redirected",
+  "minimum_currency": "USD",
+  "minimum_amount": 50
+}
+```
+
+## Complete Provider List (March 2026)
+
+As of March 14, 2026:
+
+| ID | Name | Status | Min Currency | Min Amount |
+| --- | --- | --- | --- | --- |
+| `wert` | Wert.io | active | USD | 1 |
+| `stripe` | Stripe (USA) | active | USD | 2 |
+| `rampnetwork` | ramp.network | active | USD | 4 |
+| `robinhood` | Robinhood (USA) | active | USD | 5 |
+| `revolut` | Revolut (EU/EEA) | active | EUR | 6 |
+| `bitnovo` | Bitnovo | active | USD | 10 |
+| `topper` | Topper | active | USD | 10 |
+| `transak` | Transak | active | USD | 15 |
+| `binance` | Binance Connect | active | USD | 15 |
+| `moonpay` | MoonPay | active | USD | 20 |
+| `banxa` | Banxa | active | USD | 20 |
+| `cryptix` | Cryptix | active | USD | 20 |
+| `particle` | particle.network | active | USD | 30 |
+| `mercuryo` | mercuryo.io | unstable | USD | 30 |
+| `sardine` | Sardine.ai | active | USD | 30 |
+| `ideal` | iDEAL (NL) | active | EUR | 46 |
+| `utorg` | UTORG | active | USD | 50 |
+| `simplex` | Simplex | active | USD | 51 |
+| `alchemypay` | Alchemy Pay | redirected | USD | 50 |
+| `upi` | UPI/IMPS | active | INR | 1600 |
+| `interac` | Interac | active | CAD | 100 |
+
+<Warning>
+  **Do not hard-code this list**
+  
+  This snapshot is for reference only. Provider availability changes frequently. Always query the live endpoint for production use.
+</Warning>
+
+## Provider Filtering
+
+Filter providers based on your requirements:
+
+### JavaScript Example
+
+```javascript
+const axios = require('axios');
+
+// Fetch live provider data
+const response = await axios.get('https://api.paygate.to/control/provider-status');
+const { providers } = response.data;
+
+// Filter for active USD providers with minimum <= $20
+const activeProviders = providers.filter(p => 
+  p.status === 'active' &&
+  p.minimum_currency === 'USD' &&
+  p.minimum_amount <= 20
+);
+
+console.log('Available providers:', activeProviders.map(p => p.id));
+// Output: ['wert', 'stripe', 'rampnetwork', 'robinhood', 'bitnovo', 'topper', 'transak', 'binance', 'moonpay', 'banxa', 'cryptix']
+```
+
+### Python Example
+
+```python
+import requests
+
+# Fetch live provider data
+response = requests.get('https://api.paygate.to/control/provider-status')
+providers = response.json()['providers']
+
+# Filter for active EUR providers
+active_eur_providers = [
+    p for p in providers
+    if p['status'] == 'active' and p['minimum_currency'] == 'EUR'
+]
+
+for provider in active_eur_providers:
+    print(f"{provider['id']}: €{provider['minimum_amount']} minimum")
+
+# Output:
+# revolut: €6 minimum
+# ideal: €46 minimum
+```
+
+## Currency-Specific Providers
+
+### USD Providers
+
+Most providers support USD:
+
+```javascript
+const usdProviders = providers.filter(p => 
+  p.minimum_currency === 'USD' && p.status === 'active'
+);
+```
+
+### EUR Providers
+
+European providers:
+
+```javascript
+const eurProviders = providers.filter(p => 
+  p.minimum_currency === 'EUR' && p.status === 'active'
+);
+// Results: revolut, ideal
+```
+
+### INR Providers
+
+Indian Rupee (UPI):
+
+```javascript
+const inrProviders = providers.filter(p => 
+  p.minimum_currency === 'INR' && p.status === 'active'
+);
+// Results: upi
+```
+
+### CAD Providers
+
+Canadian Dollar:
+
+```javascript
+const cadProviders = providers.filter(p => 
+  p.minimum_currency === 'CAD' && p.status === 'active'
+);
+// Results: interac
+```
+
+## Known Currency Restrictions
+
+<Warning>
+  **Provider-specific currency limitations**
+  
+  Some providers only support specific currencies:
+  
+  - **Stripe**: USD only
+  - **Robinhood**: USD only
+  - **Bitnovo**: USD only
+  - **UPI**: INR only
+  - **Interac**: CAD only
+  
+  Always cross-reference provider data with documented restrictions.
+</Warning>
+
+## Caching Recommendations
+
+<Note>
+  **Cache provider data appropriately**
+  
+  - **Production**: Cache for 5-15 minutes
+  - **Development**: Cache for 1 hour
+  - **Never**: Hard-code provider lists
+  
+  Provider status changes frequently due to maintenance, regulatory updates, and operational issues.
+</Note>
+
+### Cache Implementation Example
+
+```javascript
+const NodeCache = require('node-cache');
+const axios = require('axios');
+
+const cache = new NodeCache({ stdTTL: 600 }); // 10 minutes
+
+async function getProviders() {
+  // Check cache first
+  const cached = cache.get('providers');
+  if (cached) {
+    return cached;
+  }
+  
+  // Fetch from API
+  const response = await axios.get('https://api.paygate.to/control/provider-status');
+  const { providers } = response.data;
+  
+  // Cache for next time
+  cache.set('providers', providers);
+  
+  return providers;
+}
+```
+
+## Currency Conversion
+
+For USD-only providers with non-USD payments, use the conversion endpoint:
+
+### Endpoint
+
+```
+GET https://api.paygate.to/control/convert.php?from=<CURRENCY>&value=<AMOUNT>
+```
+
+### Example Request
+
+```bash
+curl "https://api.paygate.to/control/convert.php?from=EUR&value=100"
+```
+
+### Example Response
+
+```json
+{
+  "status": "success",
+  "value_coin": "110.25",
+  "exchange_rate": "1.1025"
+}
+```
+
+<Note>
+  Use the conversion endpoint only when you need to normalize a non-USD amount for USD-only providers.
+</Note>
+
+## Integration Examples
+
+### Dynamic Provider Selection
+
+```javascript
+async function selectProvider(amount, currency, customerCountry) {
+  const providers = await getProviders();
+  
+  // Filter by status, currency, and minimum
+  const eligible = providers.filter(p => {
+    if (p.status !== 'active') return false;
+    if (p.minimum_currency !== currency) return false;
+    if (p.minimum_amount > amount) return false;
+    return true;
+  });
+  
+  // Sort by minimum amount (lowest first)
+  eligible.sort((a, b) => a.minimum_amount - b.minimum_amount);
+  
+  // Return best match
+  return eligible[0];
+}
+
+// Usage
+const provider = await selectProvider(50, 'USD', 'US');
+console.log('Selected provider:', provider.id);
+```
+
+### Multi-Provider Checkout Builder
+
+```javascript
+function buildCheckoutUrl(addressIn, amount, email, currency) {
+  const url = new URL('https://checkout.paygate.to/pay.php');
+  url.searchParams.set('address', addressIn);
+  url.searchParams.set('amount', amount);
+  url.searchParams.set('email', email);
+  url.searchParams.set('currency', currency);
+  return url.toString();
+}
+
+// The hosted checkout will automatically filter providers
+// based on amount, currency, and customer location
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Wallet Generation" icon="wallet" href="/api/credit-card/wallet-generation">
+    Generate encrypted wallet references to start accepting payments
+  </Card>
+  <Card title="Checkout Flow" icon="credit-card" href="/api/credit-card/checkout-flow">
+    Build checkout URLs with provider selection
+  </Card>
+</CardGroup>

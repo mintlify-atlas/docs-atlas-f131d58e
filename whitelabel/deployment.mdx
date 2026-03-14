@@ -1,0 +1,454 @@
+---
+title: 'Deployment Guide'
+description: 'Deploy workers to Cloudflare and validate your white-label setup'
+---
+
+## Prerequisites
+
+Before deploying, ensure you have:
+
+- Active Cloudflare account
+- Domain added to Cloudflare DNS
+- Proxied DNS records configured
+- Worker code with all placeholders replaced
+- Source control repository for worker code
+
+## Deployment Methods
+
+You can deploy workers using:
+
+1. **Wrangler CLI** (recommended)
+2. **Cloudflare Dashboard** (manual)
+3. **GitHub Actions** (automated CI/CD)
+
+## Method 1: Wrangler CLI (Recommended)
+
+### Step 1: Install Wrangler
+
+```bash
+npm install -g wrangler
+```
+
+Verify installation:
+
+```bash
+wrangler --version
+```
+
+### Step 2: Authenticate with Cloudflare
+
+```bash
+wrangler login
+```
+
+This opens a browser window to authorize Wrangler with your Cloudflare account.
+
+### Step 3: Create wrangler.toml
+
+Create a `wrangler.toml` configuration file:
+
+```toml
+name = "paygate-whitelabel"
+type = "javascript"
+account_id = "your-account-id"
+workers_dev = false
+route = "api.yourbrand.com/*"
+zone_id = "your-zone-id"
+compatibility_date = "2024-01-01"
+
+[env.production]
+route = "api.yourbrand.com/*"
+```
+
+Replace:
+- `your-account-id` - Find in Cloudflare dashboard → Workers → Overview
+- `your-zone-id` - Find in Cloudflare dashboard → Domain overview → API section
+- `api.yourbrand.com` - Your branded API domain
+
+### Step 4: Run Audit Script
+
+<Warning>
+Always run the audit script before deploying to catch configuration errors.
+</Warning>
+
+```bash
+bash scripts/audit_worker_config.sh worker.js
+```
+
+Expected output:
+
+```
+RESULT: PASS
+```
+
+If you see failures, fix the issues before proceeding:
+
+```
+FAIL: unreplaced sample checkout domain checkout.example.com
+FAIL: unreplaced sample EVM affiliate wallet
+RESULT: FAILED (2 issue(s))
+```
+
+### Step 5: Deploy Worker
+
+```bash
+wrangler deploy
+```
+
+Successful output:
+
+```
+Uploading...
+Uploaded paygate-whitelabel (3.21 sec)
+Published paygate-whitelabel (0.34 sec)
+  https://api.yourbrand.com/*
+```
+
+### Step 6: Add Additional Routes
+
+If you have multiple branded hosts (e.g., checkout domain):
+
+```bash
+wrangler route create "checkout.yourbrand.com/*" paygate-whitelabel
+```
+
+## Method 2: Cloudflare Dashboard (Manual)
+
+### Step 1: Navigate to Workers
+
+1. Log in to Cloudflare dashboard
+2. Go to **Workers & Pages**
+3. Click **Create Application**
+4. Select **Create Worker**
+
+### Step 2: Create Worker
+
+1. Name your worker (e.g., `paygate-whitelabel`)
+2. Click **Deploy**
+3. Click **Edit Code**
+
+### Step 3: Paste Worker Code
+
+1. Delete the default worker code
+2. Paste your audited worker code
+3. Click **Save and Deploy**
+
+### Step 4: Configure Routes
+
+1. Go to **Workers & Pages** → **Your Worker**
+2. Click **Triggers** tab
+3. Under **Routes**, click **Add Route**
+4. Enter route pattern: `api.yourbrand.com/*`
+5. Select your zone (domain)
+6. Click **Add Route**
+7. Repeat for checkout domain: `checkout.yourbrand.com/*`
+
+## Method 3: GitHub Actions (Automated)
+
+Create `.github/workflows/deploy-worker.yml`:
+
+```yaml
+name: Deploy Worker
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'worker.js'
+      - 'wrangler.toml'
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    name: Deploy to Cloudflare Workers
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Audit worker configuration
+        run: bash scripts/audit_worker_config.sh worker.js
+      
+      - name: Deploy to Cloudflare Workers
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+```
+
+Add `CLOUDFLARE_API_TOKEN` to GitHub repository secrets:
+
+1. Cloudflare dashboard → My Profile → API Tokens
+2. Create Token → Edit Cloudflare Workers template
+3. Copy the token
+4. GitHub repo → Settings → Secrets → New repository secret
+5. Name: `CLOUDFLARE_API_TOKEN`, Value: paste token
+
+## Validation and Testing
+
+### Minimum Verification Sequence
+
+Run these checks after deployment:
+
+<Steps>
+  <Step title="Worker passes static audit">
+    ```bash
+    bash scripts/audit_worker_config.sh worker.js
+    ```
+    Expected: `RESULT: PASS`
+  </Step>
+  
+  <Step title="Branded wallet endpoint returns valid payload">
+    ```bash
+    curl -X POST https://api.yourbrand.com/control/wallet.php \
+      -H "Content-Type: application/json" \
+      -d '{
+        "merchant_id": "test",
+        "order_id": "test-001",
+        "amount": "100",
+        "currency": "USD"
+      }'
+    ```
+    Expected: JSON response with wallet address
+  </Step>
+  
+  <Step title="Branded checkout URL resolves correctly">
+    ```bash
+    curl -I https://checkout.yourbrand.com/
+    ```
+    Expected: HTTP 200 or 3xx response
+  </Step>
+  
+  <Step title="PGTO-IPCountry header is forwarded">
+    ```bash
+    curl -v https://api.yourbrand.com/control/wallet.php 2>&1 | grep -i country
+    ```
+    Verify header is present in upstream request
+  </Step>
+  
+  <Step title="Custom error URL works for 4xx scenarios">
+    ```bash
+    curl -I https://api.yourbrand.com/nonexistent-endpoint
+    ```
+    Expected: Redirect to your error page
+  </Step>
+</Steps>
+
+### Test Both Branded Paths
+
+Always test both API and checkout paths:
+
+```bash
+# Test API path
+curl -I https://api.yourbrand.com/control/wallet.php
+
+# Test checkout path
+curl -I https://checkout.yourbrand.com/
+```
+
+### Verify Affiliate Commission
+
+For affiliate workers, verify the correct wallet receives commissions:
+
+1. Create a test payment
+2. Complete the payment flow
+3. Check that your affiliate wallet received the configured percentage
+4. Verify merchant wallet received the correct amount
+
+## Troubleshooting
+
+### Worker Not Triggering
+
+**Symptoms:** Requests bypass the worker
+
+**Solutions:**
+- Verify DNS records are proxied (orange cloud icon)
+- Check worker routes match your domains exactly
+- Ensure worker is deployed and active
+- Clear browser cache and retry
+
+```bash
+# Test worker is active
+curl -I https://api.yourbrand.com/
+
+# Should see Cloudflare headers
+cf-ray: ...
+cf-cache-status: ...
+```
+
+### 522 Connection Timed Out
+
+**Symptoms:** 522 error from Cloudflare
+
+**Solutions:**
+- Check worker code doesn't have infinite loops
+- Verify `targetUrl` is correct and reachable
+- Ensure `redirect: 'manual'` is set in fetch options
+
+### CORS Errors
+
+**Symptoms:** Browser console shows CORS errors
+
+**Solutions:**
+- Verify worker sets `Access-Control-Allow-Origin` header
+- Check worker doesn't strip CORS headers from response
+
+```javascript
+const newResponse = new Response(response.body, response);
+newResponse.headers.set('Access-Control-Allow-Origin', '*');
+return newResponse;
+```
+
+### Affiliate Wallet Not Receiving Payments
+
+**Symptoms:** Payments succeed but affiliate wallet balance unchanged
+
+**Solutions:**
+- Verify affiliate wallet address is correct format for the chain
+- Check path rewrite is triggering correctly
+- Confirm affiliate parameter is injected in worker logs
+- Test with small amount first
+
+### Audit Script Fails
+
+**Symptoms:** `audit_worker_config.sh` reports failures
+
+**Solutions:**
+
+Review each failure message and fix:
+
+```bash
+FAIL: unreplaced sample checkout domain checkout.example.com
+```
+→ Replace `checkout.example.com` with your actual domain
+
+```bash
+FAIL: unreplaced sample EVM affiliate wallet
+```
+→ Replace sample wallet with your real wallet address
+
+```bash
+FAIL: missing PGTO-IPCountry header forwarding
+```
+→ Add header forwarding code:
+```javascript
+headers.set('PGTO-IPCountry', request.cf?.country || 'XX');
+```
+
+## Best Practices
+
+### Source Control
+
+Always keep worker code in source control:
+
+```bash
+git init
+git add worker.js wrangler.toml
+git commit -m "Initial worker configuration"
+git remote add origin https://github.com/yourusername/paygate-worker.git
+git push -u origin main
+```
+
+### Environment Variables
+
+For sensitive configuration, use Wrangler secrets:
+
+```bash
+wrangler secret put AFFILIATE_WALLET
+```
+
+Then reference in worker:
+
+```javascript
+const affiliateWallet = AFFILIATE_WALLET;  // From environment
+```
+
+### Staged Rollout
+
+1. Deploy to test domain first
+2. Run full validation sequence
+3. Test with small transaction
+4. Deploy to production domain
+
+### Monitoring
+
+Enable Workers Analytics:
+
+1. Cloudflare dashboard → Workers & Pages
+2. Select your worker
+3. Click **Metrics** tab
+4. Monitor request count, errors, CPU time
+
+### Version Tracking
+
+Tag deployments in git:
+
+```bash
+git tag -a v1.0.0 -m "Initial production deployment"
+git push origin v1.0.0
+```
+
+## Rollback Procedure
+
+If you need to rollback a deployment:
+
+### Via Wrangler
+
+```bash
+# Checkout previous version
+git checkout v1.0.0
+
+# Redeploy
+wrangler deploy
+```
+
+### Via Dashboard
+
+1. Workers & Pages → Your Worker
+2. Click **Deployments** tab
+3. Find previous deployment
+4. Click **...** → **Rollback to this deployment**
+
+## Post-Deployment Checklist
+
+<AccordionGroup>
+  <Accordion title="Technical Validation">
+    - [ ] Worker passes audit script
+    - [ ] All DNS records are proxied
+    - [ ] Worker routes configured correctly
+    - [ ] SSL/TLS mode set to Full or Full (strict)
+    - [ ] Both API and checkout paths resolve
+    - [ ] PGTO-IPCountry header forwarded
+    - [ ] CORS headers present in responses
+  </Accordion>
+  
+  <Accordion title="Functional Testing">
+    - [ ] Wallet generation endpoint returns valid response
+    - [ ] Checkout interface loads correctly
+    - [ ] Test payment completes successfully
+    - [ ] Callback reaches your system
+    - [ ] Affiliate wallet receives correct commission
+    - [ ] Merchant wallet receives correct amount
+    - [ ] Error pages redirect correctly
+  </Accordion>
+  
+  <Accordion title="Documentation">
+    - [ ] Worker code committed to source control
+    - [ ] Deployment tagged with version
+    - [ ] Affiliate wallet addresses documented
+    - [ ] Fee splits documented
+    - [ ] Rollback procedure tested
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+After successful deployment:
+
+- Monitor Workers Analytics for errors
+- Set up alerts for worker failures
+- Document your white-label setup for your team
+- Test the integration with your merchant platform
+- Consider setting up automated testing
+
+<Card title="Back to Overview" icon="arrow-left" href="/whitelabel/overview">
+  Return to white-label overview
+</Card>

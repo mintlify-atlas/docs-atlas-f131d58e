@@ -1,0 +1,417 @@
+---
+title: "Hosted Checkout"
+description: "Multi-coin hosted payment page managed by PayGate"
+---
+
+## Overview
+
+The hosted checkout flow redirects customers to a PayGate-managed payment page where they can choose from multiple cryptocurrencies. This is the fastest way to integrate crypto payments with minimal code.
+
+**Key benefits:**
+- No custom payment UI required
+- Multi-coin support out of the box
+- QR code generation and display handled automatically
+- Real-time crypto conversion and pricing
+- Customizable branding (logo, colors, domain)
+
+## Integration Flow
+
+<Steps>
+  <Step title="Create payment token">
+    Send fiat amount and wallet addresses to generate a payment token
+  </Step>
+  <Step title="Redirect to hosted page">
+    Send customer to PayGate's checkout page with the token
+  </Step>
+  <Step title="Customer selects coin">
+    Customer chooses cryptocurrency and sees converted amount
+  </Step>
+  <Step title="Customer pays">
+    Customer sends payment from their wallet
+  </Step>
+  <Step title="Receive callback">
+    PayGate notifies your callback URL when payment is confirmed
+  </Step>
+  <Step title="Funds forward instantly">
+    Payment forwards to appropriate merchant wallet automatically
+  </Step>
+</Steps>
+
+## 1. Create Payment Token
+
+Generate a payment token by providing the fiat amount and your merchant wallet addresses for each network you want to support.
+
+### Endpoint
+
+```
+POST https://api.paygate.to/crypto/multi-hosted-wallet.php
+```
+
+### Request Body
+
+Send a JSON object with the fiat amount, currency, callback URL, and at least one network wallet address.
+
+<ParamField body="fiat_amount" type="number" required>
+  Payment amount in fiat currency
+</ParamField>
+
+<ParamField body="fiat_currency" type="string" required>
+  Fiat currency code (e.g., `USD`, `EUR`, `GBP`)
+</ParamField>
+
+<ParamField body="callback" type="string" required>
+  Callback URL for payment notifications. Must include at least one unique query parameter (e.g., order ID). Reusing the same callback identity returns the same temporary receiving addresses.
+</ParamField>
+
+<ParamField body="evm" type="string">
+  EVM-compatible wallet address. Shared across `erc20`, `bep20`, `arbitrum`, `avax-c`, `polygon`, `base`, `optimism`, `monad`, `linea` networks.
+</ParamField>
+
+<ParamField body="btc" type="string">
+  Bitcoin wallet address
+</ParamField>
+
+<ParamField body="bitcoincash" type="string">
+  Bitcoin Cash wallet address
+</ParamField>
+
+<ParamField body="ltc" type="string">
+  Litecoin wallet address
+</ParamField>
+
+<ParamField body="doge" type="string">
+  Dogecoin wallet address
+</ParamField>
+
+<ParamField body="solana" type="string">
+  Solana wallet address (for SOL and Solana SPL tokens)
+</ParamField>
+
+<ParamField body="trc20" type="string">
+  TRON (TRC-20) wallet address
+</ParamField>
+
+<Note>
+  **At least one wallet address is required.** Omit a wallet key to disable that network from the hosted coin selector.
+</Note>
+
+### Response
+
+<ResponseField name="payment_token" type="string" required>
+  Token to use in the hosted checkout URL
+</ResponseField>
+
+<ResponseField name="callback_url" type="string" required>
+  Your original callback URL (decoded)
+</ResponseField>
+
+<ResponseField name="ipn_token" type="string" required>
+  Support and reconciliation token for this payment
+</ResponseField>
+
+### Example Request
+
+```bash
+curl -X POST "https://api.paygate.to/crypto/multi-hosted-wallet.php" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "evm": "0x4D7a0Ac80Fd4D3D136220dde9cca3F87EbDcdf15",
+    "btc": "bc1q3fpa39wmztes85sxr4v7rjufd0eec7jpnxdmzl",
+    "bitcoincash": "qqrg9vnfyuagnrnlm87dvnl4tfm4lprg9cd3wlxcja",
+    "ltc": "LNBPTHaLpLpViUADL71E1p4g5w3HFTPcEp",
+    "doge": "DBaCiFUYwEnPFq1iYnfpeVeBEQUZVUVatU",
+    "solana": "74uvtyU24SDzTZNxNbmVgfJTMaQiTcVr8y9zvcLFVziA",
+    "trc20": "TXkAFu57udvWQpHvPmSAWS2tGvgYqbTYaz",
+    "fiat_amount": 139.99,
+    "fiat_currency": "USD",
+    "callback": "https://merchant.example.com/callback?order_id=75478385547122078"
+  }'
+```
+
+### Example Response
+
+```json
+{
+  "payment_token": "pt_abc123xyz789def456",
+  "callback_url": "https://merchant.example.com/callback?order_id=75478385547122078",
+  "ipn_token": "ipn_987654321abcdef"
+}
+```
+
+### Network Wallet Configuration
+
+**EVM wallet** supports all EVM-compatible networks:
+- Ethereum (ERC-20)
+- BNB Chain (BEP-20)
+- Polygon
+- Arbitrum
+- Avalanche C-Chain
+- Base
+- Optimism
+- Monad
+- Linea
+
+**Solana wallet** supports:
+- SOL (native)
+- USDC (SPL)
+- USDT (SPL)
+
+**TRON wallet** supports:
+- TRX (native)
+- USDT (TRC-20)
+- USDC (TRC-20)
+
+### Selective Network Support
+
+To limit which cryptocurrencies appear in the hosted checkout, simply omit the corresponding wallet addresses:
+
+```json
+{
+  "evm": "0x4D7a0Ac80Fd4D3D136220dde9cca3F87EbDcdf15",
+  "btc": "bc1q3fpa39wmztes85sxr4v7rjufd0eec7jpnxdmzl",
+  "fiat_amount": 50.00,
+  "fiat_currency": "USD",
+  "callback": "https://merchant.example.com/callback?order_id=12345"
+}
+```
+
+This example only shows Bitcoin and EVM-compatible networks in the checkout.
+
+## 2. Redirect to Hosted Checkout
+
+Once you have the payment token, redirect the customer to PayGate's hosted checkout page.
+
+### Endpoint
+
+```
+GET https://checkout.paygate.to/crypto/hosted.php
+```
+
+### Query Parameters
+
+<ParamField query="payment_token" type="string" required>
+  The payment token returned from `multi-hosted-wallet.php`
+</ParamField>
+
+<ParamField query="add_fees" type="string">
+  Set to `1` to have the customer absorb blockchain fees. Default behavior includes fees in the platform fee.
+</ParamField>
+
+<ParamField query="domain" type="string">
+  Custom branded domain for hosted crypto checkout (e.g., `api.example.com`). Note: For crypto hosted mode, use `api.example.com` format rather than `checkout.example.com`.
+</ParamField>
+
+<ParamField query="logo" type="string">
+  URL to your logo image
+</ParamField>
+
+<ParamField query="background" type="string">
+  Hex color code for page background (e.g., `ffffff`)
+</ParamField>
+
+<ParamField query="theme" type="string">
+  Hex color code for primary theme color
+</ParamField>
+
+<ParamField query="button" type="string">
+  Hex color code for button color
+</ParamField>
+
+### Example Redirect URL
+
+```
+https://checkout.paygate.to/crypto/hosted.php?payment_token=pt_abc123xyz789def456
+```
+
+### Example with Branding
+
+```
+https://checkout.paygate.to/crypto/hosted.php?payment_token=pt_abc123xyz789def456&logo=https://merchant.example.com/logo.png&theme=4A90E2&button=50C878
+```
+
+### Example with Custom Domain
+
+```
+https://checkout.paygate.to/crypto/hosted.php?payment_token=pt_abc123xyz789def456&domain=api.merchant.com
+```
+
+## Complete Integration Example
+
+Here's a complete example showing how to create and redirect to a hosted checkout:
+
+```javascript
+// 1. Create payment token
+const createPayment = async (orderId, amount) => {
+  const response = await fetch(
+    'https://api.paygate.to/crypto/multi-hosted-wallet.php',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        evm: '0x4D7a0Ac80Fd4D3D136220dde9cca3F87EbDcdf15',
+        btc: 'bc1q3fpa39wmztes85sxr4v7rjufd0eec7jpnxdmzl',
+        solana: '74uvtyU24SDzTZNxNbmVgfJTMaQiTcVr8y9zvcLFVziA',
+        trc20: 'TXkAFu57udvWQpHvPmSAWS2tGvgYqbTYaz',
+        fiat_amount: amount,
+        fiat_currency: 'USD',
+        callback: `https://merchant.example.com/callback?order_id=${orderId}`
+      })
+    }
+  );
+
+  const data = await response.json();
+  console.log('Payment token:', data.payment_token);
+  console.log('IPN token:', data.ipn_token);
+
+  return data;
+};
+
+// 2. Redirect to hosted checkout
+const redirectToCheckout = (paymentToken) => {
+  const checkoutUrl = new URL(
+    'https://checkout.paygate.to/crypto/hosted.php'
+  );
+  checkoutUrl.searchParams.set('payment_token', paymentToken);
+  checkoutUrl.searchParams.set('logo', 'https://merchant.example.com/logo.png');
+  checkoutUrl.searchParams.set('theme', '4A90E2');
+  checkoutUrl.searchParams.set('button', '50C878');
+
+  window.location.href = checkoutUrl.toString();
+};
+
+// Usage
+const orderId = '12345';
+const amount = 99.99;
+
+createPayment(orderId, amount)
+  .then(data => redirectToCheckout(data.payment_token))
+  .catch(error => console.error('Payment creation failed:', error));
+```
+
+## Callback Handling
+
+PayGate sends a `GET` request to your callback URL when the payment is confirmed. See [Overview: Callback Contract](/api/crypto/overview#callback-contract) for the complete callback parameter specification.
+
+### Example Callback Handler
+
+```javascript
+app.get('/callback', (req, res) => {
+  const {
+    value_coin,
+    coin,
+    txid_in,
+    txid_out,
+    address_in,
+    value_forwarded_coin,
+    pending,
+    order_id
+  } = req.query;
+
+  if (pending === '1') {
+    console.log('Pending payment detected for order:', order_id);
+    updateOrderStatus(order_id, 'pending');
+    return res.send('ok');
+  }
+
+  // Payment confirmed
+  console.log('Payment confirmed for order:', order_id);
+  console.log('Amount:', value_coin, coin.replace('_', '/'));
+  console.log('Transaction:', txid_in);
+  console.log('Payout transaction:', txid_out);
+
+  updateOrderStatus(order_id, 'completed');
+  fulfillOrder(order_id);
+
+  res.send('ok');
+});
+```
+
+## Customization Options
+
+### Logo
+
+Provide a URL to your logo image. The logo will be displayed at the top of the hosted checkout page.
+
+```
+logo=https://merchant.example.com/logo.png
+```
+
+### Theme Colors
+
+Customize the appearance with hex color codes (without the `#` symbol):
+
+```
+theme=4A90E2&button=50C878&background=ffffff
+```
+
+- **theme:** Primary color for text and accents
+- **button:** Button background color
+- **background:** Page background color
+
+### Custom Domain
+
+Use your own domain for the hosted checkout page. This requires DNS configuration on your end.
+
+```
+domain=api.merchant.com
+```
+
+<Note>
+  **Domain format for crypto:** Use `api.example.com` format for crypto hosted mode, not `checkout.example.com`. This differs from the card gateway hosted mode.
+</Note>
+
+## Blockchain Fee Handling
+
+By default, blockchain fees are included in the 1.5% platform fee. To have customers absorb the actual blockchain fees separately:
+
+```
+add_fees=1
+```
+
+When enabled, the hosted checkout will:
+1. Display the base crypto amount
+2. Show the estimated blockchain fee separately
+3. Request the total amount (base + fees) from the customer
+
+## Callback Uniqueness
+
+<Warning>
+  **Important:** Reusing the same callback URL (including all query parameters) returns the same temporary receiving addresses. Always include a unique identifier like order ID or invoice ID in your callback URL.
+</Warning>
+
+**Good callback URLs:**
+```
+https://merchant.example.com/callback?order_id=12345
+https://merchant.example.com/callback?invoice=INV-2026-001
+https://merchant.example.com/callback?ref=abc123&timestamp=1234567890
+```
+
+**Bad callback URLs (will reuse addresses):**
+```
+https://merchant.example.com/callback
+https://merchant.example.com/callback?type=crypto
+```
+
+## Supported Cryptocurrencies
+
+The hosted checkout automatically displays all cryptocurrencies for which you provided wallet addresses. The customer will see:
+
+- Coin name and logo
+- Current exchange rate
+- Converted crypto amount
+- Network name (for multi-network tokens like USDC)
+
+See [Supported Coins](/api/crypto/supported-coins) for minimum amounts and full network details.
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Self-Hosted Flow" icon="code" href="/api/crypto/self-hosted-flow">
+    Build custom checkout UI
+  </Card>
+  <Card title="Affiliate Flows" icon="users" href="/api/crypto/affiliate-flows">
+    Split payments with affiliates
+  </Card>
+</CardGroup>

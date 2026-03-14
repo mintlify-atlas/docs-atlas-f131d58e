@@ -1,0 +1,178 @@
+---
+title: "Crypto Gateway API"
+description: "Accept cryptocurrency payments with instant forwarding to your wallet"
+---
+
+## Overview
+
+The PayGate Crypto Gateway enables you to accept cryptocurrency payments with instant payouts to your merchant wallets after confirmation. Payments forward automatically without requiring custody or manual withdrawals.
+
+<CardGroup cols={3}>
+  <Card title="Instant Forwarding" icon="bolt">
+    Payments forward directly to your wallet after blockchain confirmation
+  </Card>
+  <Card title="No KYC" icon="user-shield">
+    Accept crypto payments without identity verification requirements
+  </Card>
+  <Card title="Multi-Network" icon="network-wired">
+    Support Bitcoin, Ethereum, Polygon, Solana, TRON, and more
+  </Card>
+</CardGroup>
+
+## Integration Models
+
+PayGate provides three practical crypto integration patterns:
+
+### 1. Self-Hosted Per-Coin Checkout
+
+Customers stay on your site throughout the payment process. You control the UI and present a single cryptocurrency option.
+
+- **Best for:** Single-coin payments, custom checkout experiences
+- **See:** [Self-Hosted Flow](/api/crypto/self-hosted-flow)
+
+### 2. Hosted Multi-Coin Checkout
+
+Redirect customers to PayGate's hosted checkout page where they choose from multiple cryptocurrencies.
+
+- **Best for:** Quick integration, multi-coin support without custom UI
+- **See:** [Hosted Checkout](/api/crypto/hosted-checkout)
+
+### 3. Affiliate/White-Label Routing
+
+Split payments between merchant and affiliate wallets with custom fee arrangements.
+
+- **Best for:** Referral programs, platform commissions, revenue sharing
+- **See:** [Affiliate Flows](/api/crypto/affiliate-flows)
+
+## Pricing
+
+Official fee structure:
+
+- **Platform fee:** 1.5% flat rate
+- **Blockchain fees:** Variable, passed through at cost
+- **Minimums:** Vary by coin and network (see [Supported Coins](/api/crypto/supported-coins))
+
+## Authentication
+
+The Crypto Gateway API does not require API keys for most endpoints. Authentication is handled through:
+
+- **Wallet addresses:** Your merchant wallet address serves as your identifier
+- **Callback URLs:** Unique callback parameters prevent address reuse
+- **IPN tokens:** Returned for support and reconciliation
+
+## Base URL
+
+```
+https://api.paygate.to/crypto
+```
+
+## Endpoint Index
+
+### Core Endpoints
+
+| Endpoint | Method | Purpose |
+| --- | --- | --- |
+| `/crypto/{ticker}/wallet.php` | `GET` | Create temporary receiving wallet |
+| `/crypto/{ticker}/info.php` | `GET` | Get coin minimum and prices |
+| `/crypto/{ticker}/fees.php` | `GET` | Estimate blockchain fees |
+| `/crypto/info.php` | `GET` | Full supported coin catalog |
+| `/crypto/multi-hosted-wallet.php` | `POST` | Create hosted checkout token |
+| `/crypto/payment-status.php` | `GET` | Manual status lookup |
+
+### Utility Endpoints
+
+| Endpoint | Method | Purpose |
+| --- | --- | --- |
+| `/crypto/{ticker}/convert.php` | `GET` | Convert fiat to crypto amount |
+| `/crypto/{ticker}/qrcode.php` | `GET` | Generate payment QR code |
+
+### Affiliate Endpoints
+
+| Endpoint | Method | Purpose |
+| --- | --- | --- |
+| `/crypto/{ticker}/affiliate.php` | `GET` | Default affiliate wallet (0.5%) |
+| `/crypto/{ticker}/custom-affiliate.php` | `GET` | Custom merchant/affiliate split |
+| `/crypto/{ticker}/aff-fees.php` | `GET` | Affiliate blockchain fee estimate |
+| `/crypto/{ticker}/aff-info.php` | `GET` | Affiliate minimum for one ticker |
+| `/crypto/aff-info.php` | `GET` | Affiliate minimums catalog |
+
+## Ticker Format
+
+Tickers use a `network/token` format for layer-2 tokens:
+
+**Layer-1 examples:**
+```
+btc
+eth
+sol
+ltc
+doge
+bitcoincash
+```
+
+**Layer-2 examples:**
+```
+erc20/usdc
+erc20/usdt
+bep20/usdc
+polygon/usdc
+trc20/usdt
+sol/usdc
+arbitrum/usdc
+base/usdc
+optimism/usdc
+avax-c/usdc
+```
+
+## Callback Contract
+
+PayGate sends a `GET` request to your callback URL when a payment is confirmed (or pending if enabled).
+
+**Callback parameters:**
+
+<ParamField query="value_coin" type="string" required>
+  Crypto amount paid by the customer
+</ParamField>
+
+<ParamField query="coin" type="string" required>
+  Ticker in underscore format (e.g., `btc`, `polygon_usdt`, `erc20_usdc`)
+</ParamField>
+
+<ParamField query="txid_in" type="string" required>
+  Customer-to-receiving-wallet transaction hash
+</ParamField>
+
+<ParamField query="txid_out" type="string" required>
+  Receiving-wallet-to-merchant-wallet payout transaction hash
+</ParamField>
+
+<ParamField query="address_in" type="string" required>
+  The generated temporary wallet address
+</ParamField>
+
+<ParamField query="value_forwarded_coin" type="string" required>
+  Total crypto forwarded to merchant and affiliates
+</ParamField>
+
+<ParamField query="pending" type="string" required>
+  `1` for unconfirmed transactions, `0` for confirmed
+</ParamField>
+
+**Pending callback note:** When `pending=1` is enabled, your callback endpoint should respond with plain text `ok` to avoid repeated callback attempts.
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Self-Hosted Flow" icon="code" href="/api/crypto/self-hosted-flow">
+    Build per-coin checkout on your site
+  </Card>
+  <Card title="Hosted Checkout" icon="browser" href="/api/crypto/hosted-checkout">
+    Use multi-coin hosted payment page
+  </Card>
+  <Card title="Affiliate Flows" icon="users" href="/api/crypto/affiliate-flows">
+    Split payments with affiliates
+  </Card>
+  <Card title="Supported Coins" icon="coins" href="/api/crypto/supported-coins">
+    View all supported cryptocurrencies
+  </Card>
+</CardGroup>

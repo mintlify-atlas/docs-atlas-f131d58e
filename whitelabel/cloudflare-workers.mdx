@@ -1,0 +1,241 @@
+---
+title: 'Cloudflare Workers'
+description: 'Worker architecture and routing patterns for white-label deployments'
+---
+
+## Worker Architecture
+
+Cloudflare Workers act as an edge proxy between your branded domain and the PayGate API. They rewrite requests transparently while optionally injecting affiliate parameters.
+
+```
+Client Request
+    ↓
+https://api.yourbrand.com/control/wallet.php
+    ↓
+Cloudflare Worker (rewrites URL)
+    ↓
+https://api.paygate.to/affiliate.php?affiliate=0x...
+    ↓
+PayGate API Response
+    ↓
+Cloudflare Worker (rewrites origin header)
+    ↓
+Client receives branded response
+```
+
+## DNS Setup
+
+### Step 1: Move Domain to Cloudflare
+
+Transfer your domain's nameservers to Cloudflare DNS:
+
+1. Add your domain in the Cloudflare dashboard
+2. Update nameservers at your registrar
+3. Wait for DNS propagation (usually < 24 hours)
+
+### Step 2: Create Proxied DNS Records
+
+Create proxied A records for your branded hosts:
+
+```dns
+Type    Name        Content         Proxy Status
+A       api         192.0.2.1       Proxied (orange)
+A       checkout    192.0.2.1       Proxied (orange)
+```
+
+<Note>
+The destination IP (`192.0.2.1`) is not functionally important. The proxied record is used as the Worker route target.
+</Note>
+
+### Step 3: SSL/TLS Configuration
+
+Set encryption mode to **Full** or **Full (strict)** in Cloudflare:
+
+- Navigate to SSL/TLS tab
+- Select "Full" or "Full (strict)" encryption mode
+- Wait for SSL certificate provisioning
+
+## Worker Structure
+
+### Standard Worker Template
+
+The standard domain cloak worker rewrites the host without injecting affiliate parameters:
+
+```javascript
+const targetUrl = 'https://api.paygate.to';
+const brandedCheckoutDomain = 'checkout.yourbrand.com';
+
+async function handleRequest(request) {
+  // Parse the incoming request URL
+  const url = new URL(request.url);
+  
+  // Rewrite hostname to PayGate upstream
+  url.hostname = new URL(targetUrl).hostname;
+  
+  // Append branded domain parameter
+  url.searchParams.set('domain', brandedCheckoutDomain);
+  
+  // Forward PGTO-IPCountry header
+  const headers = new Headers(request.headers);
+  const country = request.cf?.country || 'XX';
+  headers.set('PGTO-IPCountry', country);
+  
+  // Make upstream request
+  const response = await fetch(url.toString(), {
+    method: request.method,
+    headers: headers,
+    body: request.body,
+    redirect: 'manual'
+  });
+  
+  // Clone response and update CORS headers
+  const newResponse = new Response(response.body, response);
+  newResponse.headers.set('Access-Control-Allow-Origin', '*');
+  
+  return newResponse;
+}
+
+addEventListener('fetch', event => {
+  event.respondWith(handleRequest(event.request));
+});
+```
+
+### Worker Route Configuration
+
+After deploying your worker, add wildcard routes:
+
+```
+api.yourbrand.com/*
+checkout.yourbrand.com/*
+```
+
+These routes ensure all requests to your branded domains pass through the worker.
+
+## Safety Rules
+
+All official worker templates must follow these rules:
+
+### 1. Preserve Request Method and Body
+
+```javascript
+const response = await fetch(url.toString(), {
+  method: request.method,  // Preserve original method
+  body: request.body,      // Preserve original body
+  // ...
+});
+```
+
+### 2. Forward PGTO-IPCountry Header
+
+```javascript
+const headers = new Headers(request.headers);
+const country = request.cf?.country || 'XX';
+headers.set('PGTO-IPCountry', country);
+```
+
+This header is critical for fraud detection and geo-compliance.
+
+### 3. Keep redirect: 'manual'
+
+```javascript
+const response = await fetch(url.toString(), {
+  redirect: 'manual'  // Required for proper redirect handling
+});
+```
+
+### 4. Pass 3xx Responses Through Untouched
+
+```javascript
+if (response.status >= 300 && response.status < 400) {
+  return new Response(response.body, response);
+}
+```
+
+### 5. Handle 4xx with Custom Error Page
+
+```javascript
+if (response.status >= 400 && response.status < 500) {
+  return Response.redirect('https://www.yourbrand.com/error', 302);
+}
+```
+
+### 6. Never Replace Upstream Host
+
+<Warning>
+Do not change `targetUrl` from `https://api.paygate.to` in standard or affiliate worker templates. Only sub-affiliate workers point to a different upstream.
+</Warning>
+
+## CORS Header Mutation
+
+All workers must update the `Access-Control-Allow-Origin` header:
+
+```javascript
+const newResponse = new Response(response.body, response);
+newResponse.headers.set('Access-Control-Allow-Origin', '*');
+return newResponse;
+```
+
+This allows your branded checkout page to communicate with your branded API.
+
+## Domain Parameter Injection
+
+Workers append the `domain` parameter to specify which checkout interface to use:
+
+**Card Hosted Mode:**
+```javascript
+url.searchParams.set('domain', 'checkout.yourbrand.com');
+```
+
+**Crypto Hosted Mode:**
+```javascript
+url.searchParams.set('domain', 'api.yourbrand.com');
+```
+
+## Testing Your Worker
+
+Verify your worker is functioning correctly:
+
+```bash
+# Test API endpoint
+curl -I https://api.yourbrand.com/control/wallet.php
+
+# Verify PGTO-IPCountry header is forwarded
+curl -v https://api.yourbrand.com/control/wallet.php
+
+# Test checkout interface
+curl -I https://checkout.yourbrand.com/
+```
+
+Expected results:
+- Status 200 or 3xx responses
+- No errors about missing headers
+- CORS headers present in response
+
+## Common Issues
+
+### DNS Not Propagated
+
+If your domain doesn't resolve:
+- Wait up to 24 hours for DNS propagation
+- Verify nameservers at your registrar
+- Check Cloudflare dashboard for DNS warnings
+
+### SSL Certificate Errors
+
+If you see SSL errors:
+- Verify encryption mode is "Full" or "Full (strict)"
+- Wait for SSL certificate provisioning (up to 24 hours)
+- Clear browser cache and retry
+
+### Worker Not Triggering
+
+If requests bypass the worker:
+- Verify worker routes are configured correctly
+- Check that DNS records are proxied (orange cloud)
+- Ensure worker is deployed and active
+
+## Next Steps
+
+<Card title="Worker Variants" icon="code-branch" href="/whitelabel/worker-variants">
+  Learn about official worker template variants
+</Card>

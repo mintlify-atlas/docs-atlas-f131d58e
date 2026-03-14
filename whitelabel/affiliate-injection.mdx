@@ -1,0 +1,441 @@
+---
+title: 'Affiliate Injection'
+description: 'Hide affiliate wallets in worker code and earn commissions transparently'
+---
+
+## Overview
+
+Affiliate injection allows you to earn commissions on payments processed through your white-labeled gateway without exposing your wallet addresses to merchants or end users. The affiliate parameters are injected server-side in the Cloudflare Worker.
+
+## Query Parameter Injection Patterns
+
+Official worker templates inject combinations of:
+
+- `affiliate=<wallet>` - Primary affiliate wallet address
+- `domain=<host>` - Branded checkout domain
+- `affiliate_fee=<decimal>` - Affiliate commission percentage (0.01 to 0.99)
+- `merchant_fee=<decimal>` - Merchant commission percentage
+- `sub_affiliate=<wallet>` - Downstream reseller wallet address
+- `sub_affiliate_fee=<decimal>` - Reseller commission percentage
+
+## Path Rewrite Patterns
+
+Different worker variants use different path rewrites to inject affiliate parameters:
+
+### Standard Card Routing
+
+**No wallet endpoint rewrite**
+
+```javascript
+// Request from merchant
+GET /control/wallet.php
+
+// Forwarded to PayGate (no rewrite)
+GET https://api.paygate.to/control/wallet.php?domain=checkout.yourbrand.com
+```
+
+Use this pattern when you don't need affiliate injection.
+
+### Hidden Affiliate Card Routing
+
+**Path rewrite:** `/wallet.php` → `/affiliate.php`
+
+```javascript
+const url = new URL(request.url);
+
+if (url.pathname === '/wallet.php' || url.pathname === '/control/wallet.php') {
+  url.pathname = '/affiliate.php';
+}
+
+url.searchParams.set('affiliate', '0xYourAffiliateWallet');
+url.searchParams.set('domain', 'checkout.yourbrand.com');
+```
+
+**Example:**
+
+```
+// Merchant requests
+GET /control/wallet.php
+
+// Worker rewrites to
+GET https://api.paygate.to/affiliate.php?affiliate=0x...&domain=checkout.yourbrand.com
+```
+
+### Custom Affiliate Card Routing
+
+**Path rewrite:** `/wallet.php` → `/custom-affiliate.php`
+
+```javascript
+const url = new URL(request.url);
+
+if (url.pathname === '/wallet.php' || url.pathname === '/control/wallet.php') {
+  url.pathname = '/custom-affiliate.php';
+}
+
+url.searchParams.set('affiliate_fee', '0.50');
+url.searchParams.set('merchant_fee', '0.49');
+url.searchParams.set('domain', 'checkout.yourbrand.com');
+```
+
+**Example:**
+
+```
+// Merchant requests
+GET /control/wallet.php
+
+// Worker rewrites to
+GET https://api.paygate.to/custom-affiliate.php?affiliate_fee=0.50&merchant_fee=0.49&domain=checkout.yourbrand.com
+```
+
+### Advanced Sub-Affiliate Card Routing
+
+**Path rewrite:** `/set-affiliate.php` → `/control/custom-sub-affiliate.php`
+
+```javascript
+const url = new URL(request.url);
+
+if (url.pathname === '/set-affiliate.php') {
+  url.pathname = '/control/custom-sub-affiliate.php';
+}
+
+url.searchParams.set('affiliate', operatorWallet);
+url.searchParams.set('sub_affiliate', resellerWallet);
+url.searchParams.set('affiliate_fee', '0.30');
+url.searchParams.set('sub_affiliate_fee', '0.20');
+url.searchParams.set('merchant_fee', '0.49');
+```
+
+**Example:**
+
+```
+// Reseller requests
+GET /set-affiliate.php
+
+// Worker rewrites to
+GET https://api.paygate.to/control/custom-sub-affiliate.php?affiliate=0x...&sub_affiliate=0x...&affiliate_fee=0.30&sub_affiliate_fee=0.20&merchant_fee=0.49
+```
+
+## Chain-Specific Wallet Injection
+
+The `crypto-worker.js` variant maps affiliate wallets by URL path for multi-chain support:
+
+```javascript
+function getAffiliateWallet(pathname) {
+  // Card/Control flow - EVM wallet
+  if (pathname.startsWith('/control/')) {
+    return '0x1234567890abcdef1234567890abcdef12345678';
+  }
+  
+  // Bitcoin
+  if (pathname.startsWith('/crypto/btc')) {
+    return 'bc1qx9t2l3pyny2spqpqlye8svce70nppwtaxwdrp4';
+  }
+  
+  // Bitcoin Cash
+  if (pathname.startsWith('/crypto/bch')) {
+    return 'bitcoincash:qz6v8t9ajq79rrlnckv34am9cgp3dyuhrcj3npwtyh';
+  }
+  
+  // Litecoin
+  if (pathname.startsWith('/crypto/ltc')) {
+    return 'ltc1q7zhvk3xwhszepcplsyprzuh68xnw6mysd5k786';
+  }
+  
+  // Dogecoin
+  if (pathname.startsWith('/crypto/doge')) {
+    return 'D62eMUkApXg3R48CsVTyr8V4WFbeCijSyc';
+  }
+  
+  // TRON/TRC20
+  if (pathname.startsWith('/crypto/trx') || pathname.startsWith('/crypto/trc20')) {
+    return 'TAUN6FwrnwwmaEqYcckffC7wYmbaS6cBiX';
+  }
+  
+  // Solana
+  if (pathname.startsWith('/crypto/sol')) {
+    return 'CnkEQKAQ7s7ZtnRcoxahMaxv29rkQkTSLhA5cGosHDWp';
+  }
+  
+  // EVM chains (ETH, BSC, Polygon, Arbitrum, Optimism, Base, etc.)
+  if (pathname.startsWith('/crypto/eth') ||
+      pathname.startsWith('/crypto/bep20') ||
+      pathname.startsWith('/crypto/erc20') ||
+      pathname.startsWith('/crypto/arbitrum') ||
+      pathname.startsWith('/crypto/polygon') ||
+      pathname.startsWith('/crypto/avax-c') ||
+      pathname.startsWith('/crypto/optimism') ||
+      pathname.startsWith('/crypto/base') ||
+      pathname.startsWith('/crypto/monad')) {
+    return '0x1234567890abcdef1234567890abcdef12345678';
+  }
+  
+  // Default to EVM wallet
+  return '0x1234567890abcdef1234567890abcdef12345678';
+}
+
+async function handleRequest(request) {
+  const url = new URL(request.url);
+  
+  if (url.pathname === '/wallet.php' || url.pathname.includes('/wallet.php')) {
+    url.pathname = url.pathname.replace('/wallet.php', '/custom-affiliate.php');
+  }
+  
+  const affiliateWallet = getAffiliateWallet(url.pathname);
+  
+  url.hostname = new URL('https://api.paygate.to').hostname;
+  url.searchParams.set('affiliate', affiliateWallet);
+  url.searchParams.set('domain', 'api.yourbrand.com');
+  
+  // ... rest of worker code
+}
+```
+
+<Warning>
+Use network-correct wallet formats for every chain. Do not assume one wallet fits every blockchain.
+</Warning>
+
+### Supported Chain Paths
+
+| Path Pattern | Blockchain | Wallet Format |
+| --- | --- | --- |
+| `/control/*` | EVM (for card) | `0x...` (40 hex chars) |
+| `/crypto/btc` | Bitcoin | `bc1q...` (Bech32) |
+| `/crypto/bch` | Bitcoin Cash | `bitcoincash:qz...` |
+| `/crypto/ltc` | Litecoin | `ltc1q...` (Bech32) |
+| `/crypto/doge` | Dogecoin | `D...` (P2PKH) |
+| `/crypto/trx`, `/crypto/trc20` | TRON | `T...` (Base58) |
+| `/crypto/sol` | Solana | Base58 (44 chars) |
+| `/crypto/eth`, `/crypto/erc20` | Ethereum | `0x...` (40 hex chars) |
+| `/crypto/bep20` | BNB Smart Chain | `0x...` (40 hex chars) |
+| `/crypto/polygon` | Polygon | `0x...` (40 hex chars) |
+| `/crypto/arbitrum` | Arbitrum | `0x...` (40 hex chars) |
+| `/crypto/optimism` | Optimism | `0x...` (40 hex chars) |
+| `/crypto/base` | Base | `0x...` (40 hex chars) |
+| `/crypto/avax-c` | Avalanche C-Chain | `0x...` (40 hex chars) |
+| `/crypto/monad` | Monad | `0x...` (40 hex chars) |
+
+## Fee Split Constraints
+
+All fee splits must sum to exactly **0.99** (99%):
+
+### Two-Way Split (Affiliate + Merchant)
+
+```javascript
+const affiliateFee = 0.50;  // 50%
+const merchantFee = 0.49;   // 49%
+
+// Must satisfy: affiliateFee + merchantFee = 0.99
+if (affiliateFee + merchantFee !== 0.99) {
+  throw new Error('Fee split must equal 0.99');
+}
+```
+
+### Three-Way Split (Affiliate + Sub-Affiliate + Merchant)
+
+```javascript
+const affiliateFee = 0.30;      // 30%
+const subAffiliateFee = 0.20;   // 20%
+const merchantFee = 0.49;       // 49%
+
+// Must satisfy: affiliateFee + subAffiliateFee + merchantFee = 0.99
+if (affiliateFee + subAffiliateFee + merchantFee !== 0.99) {
+  throw new Error('Fee split must equal 0.99');
+}
+```
+
+<Note>
+PayGate retains 1% as a platform fee. The remaining 99% is split according to your configuration.
+</Note>
+
+## Working Examples
+
+### Example 1: Hidden Affiliate for Card Payments
+
+```javascript
+const targetUrl = 'https://api.paygate.to';
+const affiliateWallet = '0x1234567890abcdef1234567890abcdef12345678';
+const brandedCheckoutDomain = 'checkout.yourbrand.com';
+
+async function handleRequest(request) {
+  const url = new URL(request.url);
+  
+  // Rewrite wallet endpoint
+  if (url.pathname === '/wallet.php' || url.pathname === '/control/wallet.php') {
+    url.pathname = '/affiliate.php';
+  }
+  
+  url.hostname = new URL(targetUrl).hostname;
+  
+  // Inject affiliate wallet (hidden from merchant)
+  url.searchParams.set('affiliate', affiliateWallet);
+  url.searchParams.set('domain', brandedCheckoutDomain);
+  
+  const headers = new Headers(request.headers);
+  headers.set('PGTO-IPCountry', request.cf?.country || 'XX');
+  
+  const response = await fetch(url.toString(), {
+    method: request.method,
+    headers: headers,
+    body: request.body,
+    redirect: 'manual'
+  });
+  
+  const newResponse = new Response(response.body, response);
+  newResponse.headers.set('Access-Control-Allow-Origin', '*');
+  
+  return newResponse;
+}
+
+addEventListener('fetch', event => {
+  event.respondWith(handleRequest(event.request));
+});
+```
+
+### Example 2: Custom Fee Split
+
+```javascript
+const targetUrl = 'https://api.paygate.to';
+const affiliateFee = 0.60;  // 60% to you
+const merchantFee = 0.39;   // 39% to merchant
+const brandedCheckoutDomain = 'checkout.yourbrand.com';
+
+async function handleRequest(request) {
+  const url = new URL(request.url);
+  
+  if (url.pathname === '/wallet.php' || url.pathname === '/control/wallet.php') {
+    url.pathname = '/custom-affiliate.php';
+  }
+  
+  url.hostname = new URL(targetUrl).hostname;
+  
+  // Explicit fee split (visible to merchant via documentation)
+  url.searchParams.set('affiliate_fee', affiliateFee.toString());
+  url.searchParams.set('merchant_fee', merchantFee.toString());
+  url.searchParams.set('domain', brandedCheckoutDomain);
+  
+  const headers = new Headers(request.headers);
+  headers.set('PGTO-IPCountry', request.cf?.country || 'XX');
+  
+  const response = await fetch(url.toString(), {
+    method: request.method,
+    headers: headers,
+    body: request.body,
+    redirect: 'manual'
+  });
+  
+  const newResponse = new Response(response.body, response);
+  newResponse.headers.set('Access-Control-Allow-Origin', '*');
+  
+  return newResponse;
+}
+
+addEventListener('fetch', event => {
+  event.respondWith(handleRequest(event.request));
+});
+```
+
+### Example 3: Multi-Chain Crypto Affiliate
+
+```javascript
+const targetUrl = 'https://api.paygate.to';
+const brandedApiDomain = 'api.yourbrand.com';
+
+const affiliateWallets = {
+  evm: '0x1234567890abcdef1234567890abcdef12345678',
+  btc: 'bc1qx9t2l3pyny2spqpqlye8svce70nppwtaxwdrp4',
+  bch: 'bitcoincash:qz6v8t9ajq79rrlnckv34am9cgp3dyuhrcj3npwtyh',
+  ltc: 'ltc1q7zhvk3xwhszepcplsyprzuh68xnw6mysd5k786',
+  doge: 'D62eMUkApXg3R48CsVTyr8V4WFbeCijSyc',
+  trx: 'TAUN6FwrnwwmaEqYcckffC7wYmbaS6cBiX',
+  sol: 'CnkEQKAQ7s7ZtnRcoxahMaxv29rkQkTSLhA5cGosHDWp'
+};
+
+function getAffiliateWallet(pathname) {
+  if (pathname.startsWith('/crypto/btc')) return affiliateWallets.btc;
+  if (pathname.startsWith('/crypto/bch')) return affiliateWallets.bch;
+  if (pathname.startsWith('/crypto/ltc')) return affiliateWallets.ltc;
+  if (pathname.startsWith('/crypto/doge')) return affiliateWallets.doge;
+  if (pathname.startsWith('/crypto/trx') || pathname.startsWith('/crypto/trc20')) return affiliateWallets.trx;
+  if (pathname.startsWith('/crypto/sol')) return affiliateWallets.sol;
+  return affiliateWallets.evm;  // Default for EVM chains and card
+}
+
+async function handleRequest(request) {
+  const url = new URL(request.url);
+  
+  if (url.pathname.includes('/wallet.php')) {
+    url.pathname = url.pathname.replace('/wallet.php', '/custom-affiliate.php');
+  }
+  
+  const affiliateWallet = getAffiliateWallet(url.pathname);
+  
+  url.hostname = new URL(targetUrl).hostname;
+  url.searchParams.set('affiliate', affiliateWallet);
+  url.searchParams.set('domain', brandedApiDomain);
+  
+  const headers = new Headers(request.headers);
+  headers.set('PGTO-IPCountry', request.cf?.country || 'XX');
+  
+  const response = await fetch(url.toString(), {
+    method: request.method,
+    headers: headers,
+    body: request.body,
+    redirect: 'manual'
+  });
+  
+  const newResponse = new Response(response.body, response);
+  newResponse.headers.set('Access-Control-Allow-Origin', '*');
+  
+  return newResponse;
+}
+
+addEventListener('fetch', event => {
+  event.respondWith(handleRequest(event.request));
+});
+```
+
+## Security Considerations
+
+### Wallet Privacy
+
+Affiliate wallets are injected server-side and never exposed to:
+- Merchant's code
+- End user's browser
+- Client-side JavaScript
+- Network inspection (upstream requests are server-to-server)
+
+### Parameter Validation
+
+Always validate fee splits before deployment:
+
+```javascript
+function validateFeeSplit(affiliateFee, merchantFee, subAffiliateFee = 0) {
+  const total = affiliateFee + merchantFee + subAffiliateFee;
+  if (Math.abs(total - 0.99) > 0.0001) {  // Allow for floating-point precision
+    throw new Error(`Fee split must equal 0.99, got ${total}`);
+  }
+  if (affiliateFee < 0 || merchantFee < 0 || subAffiliateFee < 0) {
+    throw new Error('Fees cannot be negative');
+  }
+}
+```
+
+### Audit Before Deployment
+
+Run the audit script before deploying:
+
+```bash
+bash scripts/audit_worker_config.sh path/to/worker.js
+```
+
+This checks for:
+- Required header forwarding
+- Unreplaced placeholder domains
+- Unreplaced sample wallets
+- Missing CORS configuration
+
+## Next Steps
+
+<Card title="Deployment Guide" icon="rocket" href="/whitelabel/deployment">
+  Deploy your configured worker to Cloudflare
+</Card>

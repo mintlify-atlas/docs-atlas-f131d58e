@@ -1,0 +1,224 @@
+---
+title: Checkout Flow
+description: Redirect customers to payment checkout with direct or multi-provider options
+---
+
+## Overview
+
+After generating an encrypted wallet reference, redirect your customer to a PayGate checkout URL. You have two options:
+
+1. **Direct provider checkout** - Send customers directly to a specific payment provider
+2. **Multi-provider hosted checkout** - Let customers choose from available providers
+
+<Warning>
+  **Do not embed checkout in iframes**
+  
+  The credit card checkout must not be embedded in an iframe. Always redirect customers to the licensed provider page.
+</Warning>
+
+## Direct Provider Checkout
+
+Redirect customers directly to a specific payment provider's checkout page.
+
+### Endpoint
+
+```
+GET https://checkout.paygate.to/process-payment.php
+```
+
+### Query Parameters
+
+<ParamField query="address" type="string" required>
+  The encrypted `address_in` value from the wallet generation step. Do not use the decrypted `polygon_address_in` or raw merchant wallet.
+</ParamField>
+
+<ParamField query="amount" type="number" required>
+  Payment amount in the specified currency.
+</ParamField>
+
+<ParamField query="provider" type="string" required>
+  Provider ID from the live `/control/provider-status` endpoint (e.g., `stripe`, `moonpay`, `wert`).
+</ParamField>
+
+<ParamField query="email" type="string" required>
+  URL-encoded customer email address.
+</ParamField>
+
+<ParamField query="currency" type="string" required>
+  Fiat currency code (e.g., `USD`, `EUR`, `CAD`, `INR`).
+</ParamField>
+
+### Currency Restrictions
+
+<Warning>
+  **Provider-specific currency limitations**
+  
+  - **Stripe**: USD only
+  - **Robinhood**: USD only
+  - **Bitnovo**: USD only
+  - **UPI**: INR only
+  - **Interac**: CAD only
+  
+  Always verify current restrictions using the live provider-status endpoint.
+</Warning>
+
+### Example Request
+
+```bash
+curl -L "https://checkout.paygate.to/process-payment.php?address=encrypted_ref_abc123xyz789&amount=100&provider=stripe&email=customer%40example.com&currency=USD"
+```
+
+### Complete Flow Example
+
+```bash
+# Step 1: Generate wallet
+WALLET_RESPONSE=$(curl -s "https://api.paygate.to/control/wallet.php?address=0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb&callback=https%3A%2F%2Fexample.com%2Fcallback%3Forder_id%3D12345")
+
+# Extract address_in from response
+ADDRESS_IN=$(echo $WALLET_RESPONSE | jq -r '.address_in')
+
+# Step 2: Redirect to checkout
+CHECKOUT_URL="https://checkout.paygate.to/process-payment.php?address=${ADDRESS_IN}&amount=100&provider=stripe&email=customer%40example.com&currency=USD"
+
+echo "Redirect customer to: $CHECKOUT_URL"
+```
+
+## Multi-Provider Hosted Checkout
+
+Redirect customers to a hosted checkout page where they can choose from available payment providers based on their location, currency, and amount.
+
+### Endpoint
+
+```
+GET https://checkout.paygate.to/pay.php
+```
+
+### Required Parameters
+
+<ParamField query="address" type="string" required>
+  The encrypted `address_in` value from the wallet generation step.
+</ParamField>
+
+<ParamField query="amount" type="number" required>
+  Payment amount in the specified currency.
+</ParamField>
+
+<ParamField query="email" type="string" required>
+  URL-encoded customer email address.
+</ParamField>
+
+<ParamField query="currency" type="string" required>
+  Fiat currency code (e.g., `USD`, `EUR`, `CAD`).
+</ParamField>
+
+### Optional Branding Parameters
+
+<ParamField query="domain" type="string">
+  Branded checkout host domain (e.g., `checkout.example.com`). Used for white-label deployments.
+</ParamField>
+
+<ParamField query="logo" type="string">
+  URL-encoded image URL for your logo.
+</ParamField>
+
+<ParamField query="background" type="string">
+  Hex color or CSS color name for page background (e.g., `#ffffff` or `white`).
+</ParamField>
+
+<ParamField query="theme" type="string">
+  Hex color or CSS color name for theme color.
+</ParamField>
+
+<ParamField query="button" type="string">
+  Hex color or CSS color name for button color.
+</ParamField>
+
+### Example Request
+
+```bash
+curl -L "https://checkout.paygate.to/pay.php?address=encrypted_ref_abc123xyz789&amount=100&email=customer%40example.com&currency=USD"
+```
+
+### Example with Branding
+
+```bash
+curl -L "https://checkout.paygate.to/pay.php?address=encrypted_ref_abc123xyz789&amount=100&email=customer%40example.com&currency=USD&domain=checkout.example.com&logo=https%3A%2F%2Fexample.com%2Flogo.png&background=%23f5f5f5&theme=%230066cc&button=%2300cc66"
+```
+
+### Provider Selection Behavior
+
+The hosted page automatically filters available providers based on:
+
+- **Customer location** (detected via IP geolocation)
+- **Payment amount** (compared to provider minimums)
+- **Payment currency** (matched to provider capabilities)
+
+Customers will only see providers that support their specific payment scenario.
+
+## Geo-Routing for White-Label
+
+<Note>
+  **Preserve customer country for optimal routing**
+  
+  If you fetch or proxy checkout URLs from your own server or Cloudflare Worker, preserve the end-user country in the `PGTO-IPCountry` header.
+  
+  Example header:
+  ```
+  PGTO-IPCountry: US
+  ```
+  
+  The official worker templates forward:
+  ```javascript
+  request.cf?.country || 'XX'
+  ```
+</Note>
+
+## Complete Integration Example
+
+```javascript
+// Server-side example (Node.js)
+const axios = require('axios');
+
+// Step 1: Generate wallet
+const walletResponse = await axios.get('https://api.paygate.to/control/wallet.php', {
+  params: {
+    address: '0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb',
+    callback: `https://example.com/callback?order_id=${orderId}`
+  }
+});
+
+const { address_in, ipn_token } = walletResponse.data;
+
+// Save ipn_token with order record
+await db.orders.update(orderId, { ipn_token });
+
+// Step 2: Build checkout URL
+const checkoutUrl = new URL('https://checkout.paygate.to/pay.php');
+checkoutUrl.searchParams.set('address', address_in);
+checkoutUrl.searchParams.set('amount', '100');
+checkoutUrl.searchParams.set('email', 'customer@example.com');
+checkoutUrl.searchParams.set('currency', 'USD');
+checkoutUrl.searchParams.set('domain', 'checkout.example.com');
+
+// Step 3: Redirect customer
+res.redirect(checkoutUrl.toString());
+```
+
+## Payment Status
+
+After the customer completes (or abandons) the checkout:
+
+1. **Callback notification** - PayGate sends a GET request to your callback URL with payment details
+2. **Customer redirect** - The customer may be redirected back to your site (depends on provider)
+
+<Card title="Callback Handling" icon="webhook" href="/api/credit-card/callbacks">
+  Learn how to process payment status callbacks
+</Card>
+
+## Provider Discovery
+
+Before implementing direct provider checkout, query the live provider list:
+
+<Card title="Provider Status" icon="server" href="/api/credit-card/provider-status">
+  Get live provider availability, status, and minimum amounts
+</Card>

@@ -1,0 +1,623 @@
+---
+title: Source Hierarchy
+description: Understanding authoritative sources and resolving conflicts
+icon: layer-group
+---
+
+<Info>
+  The PayGate platform evolves continuously. This page defines the authoritative source hierarchy to ensure you're always building against current behavior, not outdated documentation.
+</Info>
+
+## Why Source Hierarchy Matters
+
+PayGate's platform changes over time:
+- Providers are added, removed, or change status
+- Supported cryptocurrencies expand
+- API endpoints evolve
+- Worker templates are updated
+- Plugins receive new features
+
+When sources conflict, knowing which source is authoritative prevents building against stale information.
+
+## The 5-Level Hierarchy
+
+<Steps>
+  <Step title="Level 1: Live Runtime Endpoints" icon="server">
+    **Always trust live JSON responses over any documentation.**
+
+    These endpoints reflect real-time platform state:
+
+    <Tabs>
+      <Tab title="Credit Card Runtime">
+        **Provider Status:**
+        ```bash
+        curl https://api.paygate.to/control/provider-status
+        ```
+
+        Returns current provider availability:
+        ```json
+        {
+          "moonpay": "active",
+          "transak": "active",
+          "ideal": "active",
+          "banxa": "unstable",
+          "mercuryo": "active",
+          "onramper": "redirected"
+        }
+        ```
+
+        <Warning>
+          As of 2026-03-14, the live endpoint returns 21 providers. Older documentation references providers like `coinbase`, `unlimit`, `kryptonim` that are no longer available.
+        </Warning>
+
+        **Currency Conversion:**
+        ```bash
+        curl https://api.paygate.to/control/convert.php
+        ```
+
+        **Payment Status:**
+        ```bash
+        curl https://api.paygate.to/control/payment-status.php
+        ```
+      </Tab>
+
+      <Tab title="Crypto Runtime">
+        **Coin Information (All Coins):**
+        ```bash
+        curl https://api.paygate.to/crypto/info.php
+        ```
+
+        Returns all supported coins with minimums:
+        ```json
+        {
+          "polygon/usdc": {
+            "min": "10.00",
+            "fee": "0.03",
+            "network": "Polygon"
+          },
+          "btc": {
+            "min": "0.0001",
+            "fee": "0.00005"
+          }
+        }
+        ```
+
+        **Affiliate Coin Information:**
+        ```bash
+        curl https://api.paygate.to/crypto/aff-info.php
+        ```
+
+        <Note>
+          `aff-info.php` returns higher minimums than `info.php` for affiliate flows.
+        </Note>
+
+        **Per-Coin Endpoints:**
+        ```bash
+        # Specific coin info
+        curl https://api.paygate.to/crypto/polygon/usdc/info.php
+        curl https://api.paygate.to/crypto/btc/info.php
+
+        # Conversion
+        curl https://api.paygate.to/crypto/polygon/usdc/convert.php
+
+        # Fees
+        curl https://api.paygate.to/crypto/polygon/usdc/fees.php
+        curl https://api.paygate.to/crypto/polygon/usdc/aff-fees.php
+
+        # QR Code
+        curl https://api.paygate.to/crypto/polygon/usdc/qrcode.php?address=0x...
+        ```
+
+        **Payment Status:**
+        ```bash
+        curl https://api.paygate.to/crypto/payment-status.php
+        ```
+
+        **Multi-Coin Hosted Wallet:**
+        ```bash
+        curl -X POST https://api.paygate.to/crypto/multi-hosted-wallet.php
+        ```
+
+        **Hosted Checkout:**
+        ```text
+        https://checkout.paygate.to/crypto/hosted.php?wallet=ID
+        ```
+      </Tab>
+    </Tabs>
+
+    <Tip>
+      Run `bash scripts/check_paygate_sources.sh` to verify all live endpoints are reachable before starting implementation.
+    </Tip>
+  </Step>
+
+  <Step title="Level 2: Official Postman Collections" icon="file-code">
+    **The definitive API contract reference.**
+
+    <CardGroup cols={2}>
+      <Card title="Credit Card Gateway" icon="credit-card" color="#4F46E5">
+        **Public Docs:**
+        [View Collection](https://documenter.getpostman.com/view/14826208/2sA3Bj9aBi)
+
+        **Collection JSON:**
+        ```bash
+        curl https://documenter.gw.postman.com/api/collections/14826208/2sA3Bj9aBi?segregateAuth=true&versionTag=latest
+        ```
+      </Card>
+
+      <Card title="Crypto Gateway" icon="bitcoin" color="#818CF8">
+        **Public Docs:**
+        [View Collection](https://documenter.getpostman.com/view/14826208/2sAXjF8ujk)
+
+        **Collection JSON:**
+        ```bash
+        curl https://documenter.gw.postman.com/api/collections/14826208/2sAXjF8ujk?segregateAuth=true&versionTag=latest
+        ```
+      </Card>
+    </CardGroup>
+
+    **When to use:**
+    - Understand required vs. optional parameters
+    - See example request/response formats
+    - Learn endpoint behavior and edge cases
+
+    <Warning>
+      Even Postman collections can drift. When in conflict, live endpoints (Level 1) always win.
+    </Warning>
+
+    <Accordion title="Known Postman Drift">
+      **Provider list outdated:**
+      The credit card collection examples still reference providers like `coinbase`, `unlimit`, `kryptonim`, `gateconnect`, `simpleswap`, `transfi`, and `guardarian` that are no longer in the live `provider-status` response.
+
+      **Action:** Always check `provider-status` endpoint, not Postman examples.
+
+      **Typo in confirmations parameter:**
+      One crypto example misspells the parameter as `confrimations=2` instead of `confirmations=2`.
+
+      **Action:** Use `confirmations` (correct spelling).
+    </Accordion>
+  </Step>
+
+  <Step title="Level 3: Official PayGate Guide Pages" icon="book">
+    **Marketing, capabilities, and policy guidance.**
+
+    <Tabs>
+      <Tab title="Payment Gateway">
+        - [Homepage](https://paygate.to/)
+        - [Instant Payment Gateway](https://paygate.to/instant-payment-gateway/)
+        - [Payment Link Generator](https://paygate.to/payment-link/)
+      </Tab>
+
+      <Tab title="Crypto Gateway">
+        - [Crypto Payment Gateway](https://paygate.to/crypto-payment-gateway-no-kyc-instant-payouts/)
+        - [White-Label Crypto Gateway](https://paygate.to/white-label-crypto-payment-gateway/)
+        - [Crypto Wallet Generator](https://paygate.to/crypto-payment-address-wallet-generator/)
+        - [Crypto Exchange Swap](https://paygate.to/no-kyc-crypto-exchange-swap/)
+      </Tab>
+
+      <Tab title="White-Label">
+        - [Affiliate White-Label](https://paygate.to/affiliate-white-label/)
+        - [White-Label API Custom Domain Guide](https://paygate.to/white-label-api-custom-domain-guide/)
+      </Tab>
+    </Tabs>
+
+    **When to use:**
+    - Understand product capabilities
+    - Learn business model options (affiliate, white-label, etc.)
+    - See visual examples of checkout flows
+    - Review fee policies
+
+    **Limitations:**
+    - Marketing copy, not precise API contracts
+    - Screenshots may not reflect current UI
+    - Examples may use simplified/outdated code
+
+    <Info>
+      Treat guide pages as capability and policy guidance, not as precise API schemas.
+    </Info>
+  </Step>
+
+  <Step title="Level 4: Official GitHub Repositories" icon="github">
+    **Working code for workers, plugins, and examples.**
+
+    **Organization:**
+    - [github.com/paygate-to](https://github.com/paygate-to)
+    - [API: github.com/users/paygate-to/repos](https://api.github.com/users/paygate-to/repos?per_page=100)
+
+    <Accordion title="Current Repository Inventory (2026-03-14)">
+      <Tabs>
+        <Tab title="White-Label & Tools">
+          | Repository | Last Updated | Purpose |
+          |------------|--------------|----------|
+          | `white-label-api` | 2026-03-03 | Cloudflare Worker templates and white-label domain routing |
+          | `payment-link-generator` | 2026-01-24 | Browser example for payment-link generation |
+          | `crypto-receiving-wallet-generator` | 2025-12-30 | Browser example for forwarding-wallet generation |
+          | `no-kyc-crypto-exchange-swap-widget` | 2025-11-14 | Open-source swap widget and iframe variant |
+        </Tab>
+
+        <Tab title="E-Commerce Plugins">
+          | Repository | Last Updated | Purpose |
+          |------------|--------------|----------|
+          | `WooCommerce-Instant-Payment-Gateway` | 2026-03-12 | WooCommerce credit card/onramp gateway |
+          | `WHMCS-Instant-Payment-Gateway` | 2026-03-12 | WHMCS credit card/onramp module |
+          | `OpenCart-Instant-Payment-Gateway` | 2025-10-31 | OpenCart credit card/onramp module |
+          | `PrestaShop-Instant-Payment-Gateway` | 2025-11-11 | PrestaShop credit card/onramp module |
+          | `WooCommerce-Crypto-Payment-Gateway` | 2025-12-31 | WooCommerce crypto gateway |
+          | `WHMCS-Crypto-Payment-Gateway` | 2026-01-02 | WHMCS crypto gateway |
+          | `HOSTINPL-Credit-Card-Gateway` | 2025-10-04 | HOSTINPL-specific card gateway variant |
+        </Tab>
+
+        <Tab title="Other">
+          | Repository | Last Updated | Purpose |
+          |------------|--------------|----------|
+          | `anonymous-virtual-credit-card` | 2026-03-10 | Virtual card/PayPal product surface |
+          | `site-mirror` | 2026-03-12 | Static site mirror for reference |
+        </Tab>
+      </Tabs>
+
+      <Warning>
+        This snapshot was verified on 2026-03-14. Always run `bash scripts/list_paygate_repos.sh` to get current inventory before depending on it.
+      </Warning>
+    </Accordion>
+
+    **When to use:**
+    - Start white-label worker implementations
+    - Rebrand or customize plugins/modules
+    - See working callback handling patterns
+    - Understand affiliate commission logic
+
+    **Validation:**
+    ```bash
+    # Get current repo list
+    bash scripts/list_paygate_repos.sh
+
+    # Audit a worker before deployment
+    bash scripts/audit_worker_config.sh /path/to/worker.js
+    ```
+  </Step>
+
+  <Step title="Level 5: Active Project Context" icon="folder">
+    **Your specific deployment configuration.**
+
+    This is workspace-specific context:
+    - Current callback contract and URL patterns
+    - Branded domains and worker routes
+    - Plugin/module repository state
+    - Infrastructure configuration
+    - Environment-specific settings
+
+    **Examples:**
+    - "This merchant uses custom sub-affiliate flow"
+    - "Branded domain is `checkout.example.com`"
+    - "WooCommerce plugin version 2.1.3 installed"
+    - "Callback URL pattern: `https://shop.example.com/wc-api/paygate_callback`"
+
+    <Note>
+      Project context is lowest priority when determining PayGate platform behavior, but highest priority for deployment configuration.
+    </Note>
+  </Step>
+</Steps>
+
+## Conflict Resolution Examples
+
+<Accordion title="Example 1: Provider List Conflict">
+  **Scenario:**
+  - Postman example shows `provider=coinbase`
+  - Your project docs mention `coinbase` as available
+  - Live `provider-status` doesn't list `coinbase`
+
+  **Resolution:**
+  Level 1 (Live endpoint) wins. Do not use `coinbase`.
+
+  **Action:**
+  ```bash
+  # Check current providers
+  curl https://api.paygate.to/control/provider-status
+
+  # Update project docs
+  # Use only providers with "active" status
+  ```
+</Accordion>
+
+<Accordion title="Example 2: Worker Template Version Conflict">
+  **Scenario:**
+  - Your deployed worker is 3 months old
+  - GitHub repo shows updated version
+  - Worker audit script flags outdated patterns
+
+  **Resolution:**
+  Level 4 (GitHub repo) is more current than Level 5 (deployed worker).
+
+  **Action:**
+  ```bash
+  # Pull latest worker template
+  git clone https://github.com/paygate-to/white-label-api.git
+
+  # Compare with deployed version
+  diff deployed-worker.js white-label-api/worker.js
+
+  # Update and audit
+  bash scripts/audit_worker_config.sh new-worker.js
+  ```
+</Accordion>
+
+<Accordion title="Example 3: Minimum Amount Conflict">
+  **Scenario:**
+  - Guide page says "$5 minimum"
+  - Live `info.php` returns `"min": "10.00"`
+  - Project docs say "$5 minimum"
+
+  **Resolution:**
+  Level 1 (Live endpoint) wins. Use $10 minimum.
+
+  **Action:**
+  ```bash
+  # Check current minimums
+  curl https://api.paygate.to/crypto/polygon/usdc/info.php
+
+  # Enforce returned minimum
+  ```
+</Accordion>
+
+<Accordion title="Example 4: Callback Parameter Conflict">
+  **Scenario:**
+  - Postman docs define specific callback format
+  - Your project uses different format
+  - Both seem to work
+
+  **Resolution:**
+  Level 2 (Postman) defines the contract. Your format may work by accident.
+
+  **Action:**
+  Follow Postman contract for forward compatibility.
+</Accordion>
+
+## Known Drift Notes
+
+<Warning>
+  These are confirmed areas where the platform has evolved beyond older documentation.
+</Warning>
+
+### 1. Credit Card Provider List Drift
+
+**Obsolete providers in old docs:**
+- `coinbase`
+- `unlimit`
+- `kryptonim`
+- `gateconnect`
+- `simpleswap`
+- `transfi`
+- `guardarian`
+
+**New providers not in old docs:**
+- `ideal`
+
+**Current count:** 21 active providers as of 2026-03-14
+
+**Validation command:**
+```bash
+curl https://api.paygate.to/control/provider-status | jq 'keys | length'
+```
+
+### 2. Callback Uniqueness is Functional
+
+**Old understanding:** Callback URL is just for notifications
+
+**Current reality:** Reusing the same callback query value returns the same temporary wallet address
+
+**Impact:** Callback identity is part of wallet allocation logic, not just bookkeeping
+
+**Example:**
+```bash
+# First request with order_id=123
+curl "https://api.paygate.to/control/wallet.php?address=0x...&callback=https://shop.com/cb?order_id=123"
+# Returns: {"address_in": "ABC123"}
+
+# Second request with SAME order_id=123
+curl "https://api.paygate.to/control/wallet.php?address=0x...&callback=https://shop.com/cb?order_id=123"
+# Returns: {"address_in": "ABC123"} (same wallet!)
+
+# Third request with NEW order_id=124
+curl "https://api.paygate.to/control/wallet.php?address=0x...&callback=https://shop.com/cb?order_id=124"
+# Returns: {"address_in": "XYZ789"} (new wallet)
+```
+
+### 3. Payment Link Generator vs Public Contract
+
+**Generator repo behavior:**
+Appends `provider=hosted` to `pay.php` links
+
+**Postman contract:**
+Defines `pay.php` required parameters as:
+- `address` (encrypted)
+- `amount`
+- `email`
+- `currency`
+
+**Clarification:**
+`provider=hosted` is generator-side convenience, not part of required public contract
+
+### 4. Crypto Docs Typo
+
+**Correct parameter:** `confirmations`
+
+**Typo in one example:** `confrimations=2`
+
+**Always use:** `confirmations` (correct spelling)
+
+### 5. Worker Preset Caveat
+
+**Standard workers:**
+Route to documented public endpoints like `/control/wallet.php`
+
+**Increased-commission presets:**
+Rewrite to opaque upstream paths like `/subsevmer/twopercent.php`
+
+**Impact:**
+These are not public documented endpoints
+
+**Recommendation:**
+Prefer public `custom-affiliate.php` endpoints unless you intentionally choose a preset and revalidate it
+
+## Source Hygiene Rules
+
+<Steps>
+  <Step title="Prefer Live Data">
+    For anything that can drift (providers, coins, minimums), prefer live JSON over screenshots, site copy, or blog posts.
+
+    ```bash
+    # Always check live before implementing
+    curl https://api.paygate.to/control/provider-status
+    curl https://api.paygate.to/crypto/info.php
+    ```
+  </Step>
+
+  <Step title="Prefer Repo Code">
+    When guide descriptions and worker source code disagree, trust the repo code.
+
+    ```bash
+    # Clone and inspect actual code
+    git clone https://github.com/paygate-to/white-label-api.git
+    cat white-label-api/workers/standard/worker.js
+    ```
+  </Step>
+
+  <Step title="Marketing vs. API">
+    Treat site marketing pages as capability guidance, not precise API schemas.
+
+    - ✅ Use for: Understanding features, business models, fee policies
+    - ❌ Don't use for: Exact parameter names, required fields, data types
+  </Step>
+
+  <Step title="Re-verify on Demand">
+    Re-run source checks when tasks mention:
+    - "latest providers"
+    - "current supported coins"
+    - "current worker variants"
+    - "current repos"
+
+    ```bash
+    bash scripts/check_paygate_sources.sh
+    bash scripts/list_paygate_repos.sh
+    ```
+  </Step>
+</Steps>
+
+## Validation Workflow
+
+<CodeGroup>
+  ```bash Check All Sources
+  # Validates official pages, Postman docs, live endpoints, and repos
+  bash scripts/check_paygate_sources.sh
+  ```
+
+  ```bash Preflight Check
+  # Runtime preflight for card, crypto, docs, and white-label sources
+  bash scripts/paygate_preflight.sh
+
+  # With worker file
+  bash scripts/paygate_preflight.sh /path/to/worker.js
+  ```
+
+  ```bash List Current Repos
+  # Pulls current public paygate-to repo inventory
+  bash scripts/list_paygate_repos.sh
+  ```
+
+  ```bash Audit Worker Config
+  # Catches unreplaced placeholders and broken safety rules
+  bash scripts/audit_worker_config.sh /path/to/worker.js
+  ```
+</CodeGroup>
+
+## Best Practices
+
+<CardGroup cols={2}>
+  <Card title="Before Implementation" icon="clipboard-check" color="#4F46E5">
+    1. Run source validation scripts
+    2. Check live endpoints for current state
+    3. Review Postman for API contract
+    4. Clone relevant repos for code patterns
+  </Card>
+
+  <Card title="During Development" icon="code" color="#818CF8">
+    1. Validate requests with provided scripts
+    2. Cross-reference against hierarchy levels
+    3. Document any conflicts discovered
+    4. Use live data, not hardcoded assumptions
+  </Card>
+
+  <Card title="Before Deployment" icon="rocket" color="#312E81">
+    1. Re-check live endpoints
+    2. Audit workers for placeholders
+    3. Verify callback handling
+    4. Test with low-value payment
+  </Card>
+
+  <Card title="After Deployment" icon="chart-line" color="#4F46E5">
+    1. Monitor callback delivery
+    2. Track provider availability
+    3. Watch for platform updates
+    4. Document rollback path
+  </Card>
+</CardGroup>
+
+## Quick Reference
+
+<Tabs>
+  <Tab title="When to use Level 1">
+    ✅ Checking available providers
+    ✅ Verifying supported cryptocurrencies
+    ✅ Confirming minimum amounts
+    ✅ Getting current conversion rates
+    ✅ Validating fee structures
+  </Tab>
+
+  <Tab title="When to use Level 2">
+    ✅ Understanding API endpoints
+    ✅ Learning required parameters
+    ✅ Seeing request/response formats
+    ✅ Understanding authentication
+    ✅ Learning error codes
+  </Tab>
+
+  <Tab title="When to use Level 3">
+    ✅ Understanding product capabilities
+    ✅ Learning business models
+    ✅ Reviewing fee policies
+    ✅ Seeing visual examples
+    ✅ Understanding use cases
+  </Tab>
+
+  <Tab title="When to use Level 4">
+    ✅ Implementing white-label workers
+    ✅ Customizing plugins/modules
+    ✅ Learning callback patterns
+    ✅ Understanding affiliate logic
+    ✅ Seeing working code examples
+  </Tab>
+
+  <Tab title="When to use Level 5">
+    ✅ Deployment-specific configuration
+    ✅ Branded domain setup
+    ✅ Callback URL patterns
+    ✅ Environment variables
+    ✅ Project-specific requirements
+  </Tab>
+</Tabs>
+
+## Related Resources
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart" color="#4F46E5">
+    Get up and running with PayGate integration
+  </Card>
+  <Card title="Development Workflow" icon="code-branch" href="/guides/development-workflow" color="#818CF8">
+    Practical build loop and command sequence
+  </Card>
+  <Card title="Operations Runbook" icon="book" href="/guides/operations-runbook" color="#312E81">
+    Production deployment and incident response
+  </Card>
+  <Card title="White-Label Setup" icon="paintbrush" href="/whitelabel/overview" color="#4F46E5">
+    Custom domain and branding configuration
+  </Card>
+</CardGroup>

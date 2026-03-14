@@ -1,0 +1,119 @@
+---
+title: Credit Card Gateway API
+description: Accept credit card payments through multiple providers
+---
+
+## Introduction
+
+The PayGate Credit Card Gateway API enables you to accept credit card payments through 20+ global payment providers. The API handles provider routing, currency conversion, and payout distribution automatically.
+
+## Integration Model
+
+The API uses a **two-step flow**:
+
+1. **Generate a temporary encrypted receiving wallet reference** using one of the wallet generation endpoints
+2. **Redirect the customer to a PayGate checkout URL** using that encrypted reference
+
+The callback is the primary payment-state signal. Status polling is secondary.
+
+## Authentication
+
+All wallet generation endpoints require your merchant wallet address (typically USDC on Polygon). The encrypted wallet reference returned from step 1 serves as the authentication token for step 2 checkout.
+
+## Key Endpoints
+
+<CardGroup cols={2}>
+  <Card title="Wallet Generation" icon="wallet" href="/api/credit-card/wallet-generation">
+    Generate encrypted receiving wallet references with optional affiliate splits
+  </Card>
+  <Card title="Checkout Flow" icon="credit-card" href="/api/credit-card/checkout-flow">
+    Redirect customers to payment checkout with direct or multi-provider options
+  </Card>
+  <Card title="Callback Handling" icon="webhook" href="/api/credit-card/callbacks">
+    Process payment status notifications sent to your callback URL
+  </Card>
+  <Card title="Provider Status" icon="server" href="/api/credit-card/provider-status">
+    Query live provider availability, status, and minimum amounts
+  </Card>
+</CardGroup>
+
+## Endpoint Index
+
+| Endpoint | Method | Purpose |
+| --- | --- | --- |
+| `/control/wallet.php` | GET | Generate encrypted receiving wallet reference |
+| `/control/affiliate.php` | GET | Generate wallet with default affiliate split |
+| `/control/custom-affiliate.php` | GET | Generate wallet with custom two-way split |
+| `/control/custom-sub-affiliate.php` | GET | Generate wallet with custom three-way split |
+| `https://checkout.paygate.to/process-payment.php` | GET | Direct checkout for a selected provider |
+| `https://checkout.paygate.to/pay.php` | GET | Hosted multi-provider checkout chooser |
+| `/control/provider-status` | GET | Live provider catalog, status, and minimums |
+| `/control/convert.php` | GET | Convert fiat amount to USD for USD-only providers |
+| `/control/payment-status.php` | GET | Manual status lookup by ipn_token |
+
+## Supported Providers
+
+The API supports 20+ payment providers including:
+
+- **US**: Stripe, Robinhood, MoonPay, Transak
+- **EU**: Revolut, iDEAL, Banxa
+- **India**: UPI/IMPS
+- **Canada**: Interac
+- **Global**: Wert.io, ramp.network, Binance Connect
+
+See [Provider Status](/api/credit-card/provider-status) for the complete live list.
+
+## Currency Support
+
+The API supports multiple fiat currencies:
+
+- **USD** (United States Dollar)
+- **EUR** (Euro)
+- **CAD** (Canadian Dollar)
+- **INR** (Indian Rupee)
+- **GBP** (British Pound)
+
+<Warning>
+  Some providers only support specific currencies:
+  - Stripe, Robinhood, Bitnovo: USD only
+  - UPI: INR only
+  - Interac: CAD only
+  
+  Always check live provider data via `/control/provider-status`.
+</Warning>
+
+## Payout Currencies
+
+All payouts are settled in stablecoins on Polygon:
+
+- **USDC** (Polygon)
+- **USDT** (Polygon)
+
+<Note>
+  Official documentation emphasizes **USDC on Polygon** compatibility for the credit card gateway.
+</Note>
+
+## Important Rules
+
+<Warning>
+  **Never pass the decrypted wallet address to checkout**
+  
+  Only use the encrypted `address_in` value from wallet generation in your checkout URLs. Passing the raw merchant wallet or `polygon_address_in` will result in a 400 error.
+</Warning>
+
+<Warning>
+  **Do not embed checkout in iframes**
+  
+  The credit card checkout must not be embedded in an iframe. Always redirect customers to the licensed provider page.
+</Warning>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Generate Wallet" icon="1" href="/api/credit-card/wallet-generation">
+    Start by generating an encrypted wallet reference
+  </Card>
+  <Card title="Process Payment" icon="2" href="/api/credit-card/checkout-flow">
+    Redirect customers to checkout
+  </Card>
+</CardGroup>

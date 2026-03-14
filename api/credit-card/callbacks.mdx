@@ -1,0 +1,346 @@
+---
+title: Callback Handling
+description: Process payment status notifications sent to your callback URL
+---
+
+## Overview
+
+The callback is a **GET request** sent to your callback URL when a payment is completed. This is the **primary payment-state signal** for your integration.
+
+<Note>
+  **Callbacks are the primary notification method**
+  
+  The callback is the most reliable way to receive payment status updates. Status polling via `/control/payment-status.php` is secondary and should only be used for support or reconciliation.
+</Note>
+
+## Callback Request
+
+PayGate sends a GET request to the callback URL you provided during wallet generation.
+
+### Request Method
+
+```
+GET https://your-domain.com/callback?order_id=12345&value_coin=100&...
+```
+
+### Callback Parameters
+
+The callback URL receives the following query parameters:
+
+<ParamField query="value_coin" type="number">
+  Amount paid by the provider in stablecoin (USDC or USDT).
+</ParamField>
+
+<ParamField query="coin" type="string">
+  Payout coin type, usually `polygon_usdc` or `polygon_usdt`.
+</ParamField>
+
+<ParamField query="txid_in" type="string">
+  Provider-to-order-wallet transaction hash on Polygon.
+</ParamField>
+
+<ParamField query="txid_out" type="string">
+  Order-wallet-to-merchant-wallet payout transaction hash on Polygon.
+</ParamField>
+
+<ParamField query="address_in" type="string">
+  Should match the plain `polygon_address_in` returned during wallet generation (not the encrypted reference).
+</ParamField>
+
+<ParamField query="value_forwarded_coin" type="number">
+  Total amount forwarded out of the assigned wallet to merchant and affiliates.
+</ParamField>
+
+### Example Callback
+
+```
+GET https://example.com/callback?order_id=12345&value_coin=100&coin=polygon_usdc&txid_in=0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef&txid_out=0xabcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890&address_in=0x8d12A197cB00D4747a1fe03395095ce2A5CC6819&value_forwarded_coin=99
+```
+
+## Callback Handler Implementation
+
+### Express.js Example
+
+```javascript
+const express = require('express');
+const app = express();
+
+app.get('/callback', async (req, res) => {
+  const {
+    order_id,
+    value_coin,
+    coin,
+    txid_in,
+    txid_out,
+    address_in,
+    value_forwarded_coin
+  } = req.query;
+
+  try {
+    // 1. Verify order exists and is not already paid
+    const order = await db.orders.findById(order_id);
+    
+    if (!order) {
+      console.error('Order not found:', order_id);
+      return res.status(404).send('Order not found');
+    }
+    
+    if (order.status === 'paid') {
+      console.log('Order already paid (idempotency):', order_id);
+      return res.status(200).send('OK');
+    }
+
+    // 2. Verify the address_in matches what we generated
+    if (order.polygon_address_in !== address_in) {
+      console.error('Address mismatch:', { expected: order.polygon_address_in, received: address_in });
+      return res.status(400).send('Address mismatch');
+    }
+
+    // 3. Update order with payment details
+    await db.orders.update(order_id, {
+      status: 'paid',
+      value_coin: parseFloat(value_coin),
+      coin,
+      txid_in,
+      txid_out,
+      value_forwarded_coin: parseFloat(value_forwarded_coin),
+      paid_at: new Date()
+    });
+
+    // 4. Fulfill order (send digital goods, grant access, etc.)
+    await fulfillOrder(order_id);
+
+    console.log('Payment processed:', order_id);
+    res.status(200).send('OK');
+    
+  } catch (error) {
+    console.error('Callback processing error:', error);
+    res.status(500).send('Internal server error');
+  }
+});
+
+app.listen(3000);
+```
+
+### Python Flask Example
+
+```python
+from flask import Flask, request
+import logging
+
+app = Flask(__name__)
+logger = logging.getLogger(__name__)
+
+@app.route('/callback', methods=['GET'])
+def payment_callback():
+    order_id = request.args.get('order_id')
+    value_coin = request.args.get('value_coin')
+    coin = request.args.get('coin')
+    txid_in = request.args.get('txid_in')
+    txid_out = request.args.get('txid_out')
+    address_in = request.args.get('address_in')
+    value_forwarded_coin = request.args.get('value_forwarded_coin')
+    
+    try:
+        # 1. Verify order exists
+        order = db.orders.find_by_id(order_id)
+        
+        if not order:
+            logger.error(f'Order not found: {order_id}')
+            return 'Order not found', 404
+        
+        # 2. Check idempotency
+        if order['status'] == 'paid':
+            logger.info(f'Order already paid (idempotency): {order_id}')
+            return 'OK', 200
+        
+        # 3. Verify address
+        if order['polygon_address_in'] != address_in:
+            logger.error(f'Address mismatch: expected={order["polygon_address_in"]}, received={address_in}')
+            return 'Address mismatch', 400
+        
+        # 4. Update order
+        db.orders.update(order_id, {
+            'status': 'paid',
+            'value_coin': float(value_coin),
+            'coin': coin,
+            'txid_in': txid_in,
+            'txid_out': txid_out,
+            'value_forwarded_coin': float(value_forwarded_coin),
+            'paid_at': datetime.utcnow()
+        })
+        
+        # 5. Fulfill order
+        fulfill_order(order_id)
+        
+        logger.info(f'Payment processed: {order_id}')
+        return 'OK', 200
+        
+    except Exception as e:
+        logger.error(f'Callback processing error: {e}')
+        return 'Internal server error', 500
+
+if __name__ == '__main__':
+    app.run(port=3000)
+```
+
+## Callback Handling Rules
+
+<Warning>
+  **Keep handlers idempotent**
+  
+  PayGate may send the same callback multiple times. Always check if the order has already been processed before taking action.
+</Warning>
+
+### Best Practices
+
+1. **Verify the order exists** - Check that the order_id from your callback URL is valid
+2. **Check idempotency** - Return success immediately if the order is already marked as paid
+3. **Verify the address** - Confirm the `address_in` matches the `polygon_address_in` you received during wallet generation
+4. **Persist transaction details** - Store all callback parameters with your order record:
+   - `ipn_token` (from wallet generation)
+   - `txid_in` (provider to order wallet)
+   - `txid_out` (order wallet to merchant)
+   - `address_in` (receiving address)
+   - Provider, currency, and amount details
+5. **Respond quickly** - Return a 200 OK response as soon as you've validated and queued the payment
+6. **Process asynchronously** - For long-running fulfillment tasks, use a background job queue
+
+## Data to Persist
+
+Store these fields with your order record for support and reconciliation:
+
+```javascript
+{
+  order_id: '12345',
+  ipn_token: 'ipn_tok_9876543210abcdef', // From wallet generation
+  status: 'paid',
+  
+  // Payment details
+  value_coin: 100,
+  coin: 'polygon_usdc',
+  value_forwarded_coin: 99,
+  
+  // Blockchain transactions
+  txid_in: '0x1234...abcdef', // Provider -> order wallet
+  txid_out: '0xabcd...567890', // Order wallet -> merchant
+  address_in: '0x8d12...6819', // Receiving address
+  
+  // Order context
+  provider: 'stripe',
+  currency: 'USD',
+  amount: 100,
+  customer_email: 'customer@example.com',
+  
+  // Timestamps
+  created_at: '2026-03-14T10:30:00Z',
+  paid_at: '2026-03-14T10:35:00Z'
+}
+```
+
+## Callback Security
+
+### Address Verification
+
+Always verify that the `address_in` parameter matches the `polygon_address_in` you received during wallet generation:
+
+```javascript
+if (order.polygon_address_in !== address_in) {
+  throw new Error('Address mismatch - possible fraud attempt');
+}
+```
+
+### Order Parameter Verification
+
+Extract your order_id from the callback URL (your own query parameter) and verify it exists in your system:
+
+```javascript
+const { order_id } = req.query; // Your custom parameter
+const order = await db.orders.findById(order_id);
+
+if (!order) {
+  throw new Error('Order not found');
+}
+```
+
+### Optional: IP Allowlist
+
+For additional security, you can allowlist PayGate's callback IP addresses. Contact PayGate support for the current IP range.
+
+## Testing Callbacks
+
+During development, use tools like ngrok to expose your local callback handler:
+
+```bash
+# Install ngrok
+npm install -g ngrok
+
+# Expose local port 3000
+ngrok http 3000
+
+# Use the ngrok URL in your callback parameter
+# https://abc123.ngrok.io/callback?order_id=12345
+```
+
+## Manual Status Lookup
+
+For support or reconciliation, you can manually query payment status:
+
+### Endpoint
+
+```
+GET https://api.paygate.to/control/payment-status.php?ipn_token=<TOKEN>
+```
+
+### Example Request
+
+```bash
+curl "https://api.paygate.to/control/payment-status.php?ipn_token=ipn_tok_9876543210abcdef"
+```
+
+### Response
+
+```json
+{
+  "status": "paid",
+  "value_coin": "100",
+  "txid_out": "0xabcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890",
+  "coin": "polygon_usdc"
+}
+```
+
+<Warning>
+  **Do not use for primary payment state**
+  
+  The payment-status endpoint is for casual and support use only. Do not poll it aggressively or use it as the primary payment-state mechanism. Always rely on callbacks first.
+</Warning>
+
+## Troubleshooting
+
+### Callback Not Received
+
+1. **Check callback URL accessibility** - Ensure your callback URL is publicly accessible (not localhost)
+2. **Verify firewall rules** - Make sure your server accepts incoming GET requests
+3. **Check server logs** - Look for incoming requests from PayGate
+4. **Use manual status lookup** - Query with your `ipn_token` to check payment status
+
+### Duplicate Callbacks
+
+<Note>
+  This is expected behavior. Always implement idempotency checks to handle duplicate callbacks gracefully.
+</Note>
+
+### Transaction Hash Verification
+
+You can verify transactions on Polygon:
+
+```
+https://polygonscan.com/tx/{txid_in}
+https://polygonscan.com/tx/{txid_out}
+```
+
+## Next Steps
+
+<Card title="Provider Status" icon="server" href="/api/credit-card/provider-status">
+  Query live provider availability and minimum amounts
+</Card>

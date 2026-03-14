@@ -1,0 +1,475 @@
+---
+title: "Self-Hosted Flow"
+description: "Per-coin checkout integration on your own site"
+---
+
+## Overview
+
+The self-hosted flow allows customers to pay with cryptocurrency without leaving your site. You control the entire checkout UI and present a specific coin/network option.
+
+**Key benefits:**
+- Customer stays on your domain
+- Full control over payment UI
+- Direct wallet-to-wallet forwarding
+- Real-time callback notifications
+
+## Integration Flow
+
+<Steps>
+  <Step title="Create temporary wallet">
+    Generate a unique receiving address for the payment
+  </Step>
+  <Step title="Display payment details">
+    Show the address, amount, and QR code to customer
+  </Step>
+  <Step title="Customer sends payment">
+    Customer transfers crypto from their wallet
+  </Step>
+  <Step title="Receive callback">
+    PayGate notifies your callback URL when payment is confirmed
+  </Step>
+  <Step title="Funds forward instantly">
+    Payment forwards to your merchant wallet automatically
+  </Step>
+</Steps>
+
+## 1. Create Temporary Wallet
+
+Generate a unique receiving address for a specific cryptocurrency and amount.
+
+### Endpoint
+
+```
+GET https://api.paygate.to/crypto/{ticker}/wallet.php
+```
+
+### Path Parameters
+
+<ParamField path="ticker" type="string" required>
+  Cryptocurrency ticker (e.g., `btc`, `polygon/usdc`, `trc20/usdt`)
+</ParamField>
+
+### Query Parameters
+
+<ParamField query="address" type="string" required>
+  Your merchant payout wallet address. Must match the selected network/ticker.
+</ParamField>
+
+<ParamField query="callback" type="string" required>
+  URL-encoded callback URL. Must include at least one unique query parameter (e.g., order ID). Reusing the same callback identity returns the same temporary receiving address.
+</ParamField>
+
+<ParamField query="pending" type="string" default="0">
+  Set to `1` to receive callbacks for unconfirmed transactions. Your callback endpoint must respond with plain text `ok` to avoid repeated attempts.
+</ParamField>
+
+<ParamField query="confirmations" type="string" default="1">
+  Minimum number of blockchain confirmations required before final callback. Minimum value is `1`.
+</ParamField>
+
+### Response
+
+<ResponseField name="address_in" type="string" required>
+  Newly generated temporary receiving address for the payment
+</ResponseField>
+
+<ResponseField name="callback_url" type="string" required>
+  Your original callback URL (decoded)
+</ResponseField>
+
+<ResponseField name="ipn_token" type="string" required>
+  Support and reconciliation token for this payment
+</ResponseField>
+
+### Example Request
+
+```bash
+curl "https://api.paygate.to/crypto/polygon/usdc/wallet.php?address=0x4D7a0Ac80Fd4D3D136220dde9cca3F87EbDcdf15&callback=https%3A%2F%2Fmerchant.example.com%2Fcallback%3Forder_id%3D12345&confirmations=1"
+```
+
+### Example Response
+
+```json
+{
+  "address_in": "0x8f3Cf7ad23Cd3CaDbD9735AFf958023239c6A063",
+  "callback_url": "https://merchant.example.com/callback?order_id=12345",
+  "ipn_token": "ipn_abc123xyz789"
+}
+```
+
+## 2. Estimate Blockchain Fees
+
+Get current blockchain fee estimates to help decide whether the customer or merchant should absorb chain fees.
+
+### Endpoint
+
+```
+GET https://api.paygate.to/crypto/{ticker}/fees.php
+```
+
+### Path Parameters
+
+<ParamField path="ticker" type="string" required>
+  Cryptocurrency ticker (e.g., `btc`, `erc20/usdc`, `trc20/usdt`)
+</ParamField>
+
+### Response
+
+<ResponseField name="status" type="string" required>
+  Request status
+</ResponseField>
+
+<ResponseField name="estimated_cost" type="string" required>
+  Fee expressed in the main network currency (e.g., ETH for ERC-20 tokens)
+</ResponseField>
+
+<ResponseField name="estimated_cost_currency" type="object" required>
+  Fiat equivalents of the estimated fee in various currencies
+</ResponseField>
+
+### Example Request
+
+```bash
+curl "https://api.paygate.to/crypto/btc/fees.php"
+```
+
+### Example Response
+
+```json
+{
+  "status": "success",
+  "estimated_cost": "0.00002500",
+  "estimated_cost_currency": {
+    "USD": "2.15",
+    "EUR": "1.98",
+    "GBP": "1.71"
+  }
+}
+```
+
+## 3. Get Coin Info and Minimum
+
+Retrieve coin name, minimum transaction amount, and current fiat prices.
+
+### Endpoint
+
+```
+GET https://api.paygate.to/crypto/{ticker}/info.php
+```
+
+### Path Parameters
+
+<ParamField path="ticker" type="string" required>
+  Cryptocurrency ticker (e.g., `sol/usdc`, `btc`)
+</ParamField>
+
+### Response
+
+<ResponseField name="coin" type="string" required>
+  Full coin name
+</ResponseField>
+
+<ResponseField name="minimum" type="string" required>
+  Minimum transaction amount in crypto. **Important:** Amounts below this minimum can get stuck in the generated address because the amount is lower than the forwarding cost.
+</ResponseField>
+
+<ResponseField name="prices" type="object" required>
+  Current fiat exchange rates for this cryptocurrency
+</ResponseField>
+
+### Example Request
+
+```bash
+curl "https://api.paygate.to/crypto/polygon/usdc/info.php"
+```
+
+### Example Response
+
+```json
+{
+  "coin": "Polygon USD Coin",
+  "minimum": "0.665",
+  "prices": {
+    "USD": "1.00",
+    "EUR": "0.92",
+    "GBP": "0.79"
+  }
+}
+```
+
+## 4. Convert Fiat to Crypto
+
+Convert a fiat amount to the equivalent cryptocurrency amount using current exchange rates.
+
+### Endpoint
+
+```
+GET https://api.paygate.to/crypto/{ticker}/convert.php
+```
+
+### Path Parameters
+
+<ParamField path="ticker" type="string" required>
+  Cryptocurrency ticker
+</ParamField>
+
+### Query Parameters
+
+<ParamField query="from" type="string" required>
+  Fiat currency code (e.g., `USD`, `EUR`, `GBP`)
+</ParamField>
+
+<ParamField query="value" type="string" required>
+  Fiat amount to convert
+</ParamField>
+
+### Response
+
+<ResponseField name="status" type="string" required>
+  Request status
+</ResponseField>
+
+<ResponseField name="value_coin" type="string" required>
+  Equivalent cryptocurrency amount
+</ResponseField>
+
+<ResponseField name="exchange_rate" type="string" required>
+  Current exchange rate used for conversion
+</ResponseField>
+
+### Example Request
+
+```bash
+curl "https://api.paygate.to/crypto/polygon/usdc/convert.php?from=USD&value=10"
+```
+
+### Example Response
+
+```json
+{
+  "status": "success",
+  "value_coin": "10",
+  "exchange_rate": "1.00"
+}
+```
+
+## 5. Generate QR Code
+
+Generate a QR code for the payment address, optionally including the payment amount.
+
+### Endpoint
+
+```
+GET https://api.paygate.to/crypto/{ticker}/qrcode.php
+```
+
+### Path Parameters
+
+<ParamField path="ticker" type="string" required>
+  Cryptocurrency ticker
+</ParamField>
+
+### Query Parameters
+
+<ParamField query="address" type="string" required>
+  The receiving wallet address (typically `address_in` from wallet creation)
+</ParamField>
+
+<ParamField query="amount" type="string">
+  Optional payment amount to embed in QR code. **Note:** Many wallets and exchanges ignore this parameter. Works with Trust Wallet and Exodus but treat as best-effort only.
+</ParamField>
+
+### Response
+
+<ResponseField name="status" type="string" required>
+  Request status
+</ResponseField>
+
+<ResponseField name="qr_code" type="string" required>
+  Base64-encoded PNG image of the QR code
+</ResponseField>
+
+<ResponseField name="payment_uri" type="string" required>
+  Payment URI that the QR code encodes
+</ResponseField>
+
+### Example Request
+
+```bash
+curl "https://api.paygate.to/crypto/btc/qrcode.php?address=bc1q3fpa39wmztes85sxr4v7rjufd0eec7jpnxdmzl&amount=0.0015"
+```
+
+### Example Response
+
+```json
+{
+  "status": "success",
+  "qr_code": "iVBORw0KGgoAAAANSUhEUgAA...",
+  "payment_uri": "bitcoin:bc1q3fpa39wmztes85sxr4v7rjufd0eec7jpnxdmzl?amount=0.0015"
+}
+```
+
+## Complete Integration Example
+
+Here's a complete example showing how to create a Bitcoin payment flow:
+
+```javascript
+// 1. Get minimum amount and current price
+const infoResponse = await fetch(
+  'https://api.paygate.to/crypto/btc/info.php'
+);
+const info = await infoResponse.json();
+console.log(`Minimum: ${info.minimum} BTC`);
+
+// 2. Convert USD to BTC
+const fiatAmount = 50; // $50 USD
+const convertResponse = await fetch(
+  `https://api.paygate.to/crypto/btc/convert.php?from=USD&value=${fiatAmount}`
+);
+const conversion = await convertResponse.json();
+const cryptoAmount = conversion.value_coin;
+
+// 3. Check if amount meets minimum
+if (parseFloat(cryptoAmount) < parseFloat(info.minimum)) {
+  throw new Error('Amount below minimum threshold');
+}
+
+// 4. Create temporary receiving wallet
+const merchantWallet = 'bc1q3fpa39wmztes85sxr4v7rjufd0eec7jpnxdmzl';
+const callbackUrl = encodeURIComponent(
+  `https://merchant.example.com/callback?order_id=${orderId}`
+);
+const walletResponse = await fetch(
+  `https://api.paygate.to/crypto/btc/wallet.php?address=${merchantWallet}&callback=${callbackUrl}&pending=1&confirmations=1`
+);
+const wallet = await walletResponse.json();
+
+// 5. Generate QR code
+const qrResponse = await fetch(
+  `https://api.paygate.to/crypto/btc/qrcode.php?address=${wallet.address_in}&amount=${cryptoAmount}`
+);
+const qr = await qrResponse.json();
+
+// 6. Display payment info to customer
+console.log('Payment Address:', wallet.address_in);
+console.log('Amount:', cryptoAmount, 'BTC');
+console.log('QR Code:', `<img src="data:image/png;base64,${qr.qr_code}" />`);
+console.log('IPN Token:', wallet.ipn_token);
+
+// 7. Wait for callback at your endpoint
+// PayGate will send a GET request to your callback URL when payment is confirmed
+```
+
+## Pending Callbacks
+
+When `pending=1` is enabled, you'll receive two callbacks:
+
+1. **Pending callback:** Sent immediately when the transaction is detected on the blockchain (unconfirmed)
+2. **Confirmed callback:** Sent after the specified number of confirmations
+
+**Both callbacks include a `pending` parameter:**
+- `pending=1` for unconfirmed transactions
+- `pending=0` for confirmed transactions
+
+**Important:** Your callback endpoint must respond with plain text `ok` to pending callbacks to avoid repeated callback attempts.
+
+### Example Callback Handler
+
+```javascript
+app.get('/callback', (req, res) => {
+  const {
+    value_coin,
+    coin,
+    txid_in,
+    txid_out,
+    address_in,
+    value_forwarded_coin,
+    pending
+  } = req.query;
+
+  if (pending === '1') {
+    // Payment detected but not yet confirmed
+    console.log('Pending payment detected:', txid_in);
+    updateOrderStatus(req.query.order_id, 'pending');
+    
+    // Must respond with 'ok' for pending callbacks
+    return res.send('ok');
+  }
+
+  // Payment confirmed
+  console.log('Payment confirmed:', txid_in);
+  console.log('Forwarded:', value_forwarded_coin, coin);
+  updateOrderStatus(req.query.order_id, 'completed');
+  
+  res.send('ok');
+});
+```
+
+## Confirmations
+
+Different cryptocurrencies have different confirmation requirements:
+
+- **Bitcoin (BTC):** 1-3 confirmations (10-30 minutes)
+- **Ethereum (ETH):** 12+ confirmations (3-5 minutes)
+- **TRON (TRC-20):** 19+ confirmations (~1 minute)
+- **Polygon:** 128+ confirmations (~5 minutes)
+- **Solana:** Near-instant finality
+
+You can adjust the `confirmations` parameter based on your risk tolerance and the cryptocurrency being used.
+
+## Supported Tickers
+
+**Layer-1 coins:**
+```
+btc
+eth
+sol
+ltc
+doge
+bitcoincash
+```
+
+**Layer-2 tokens (network/token format):**
+```
+erc20/usdc
+erc20/usdt
+bep20/usdc
+polygon/usdc
+polygon/usdt
+trc20/usdt
+trc20/usdc
+sol/usdc
+arbitrum/usdc
+base/usdc
+optimism/usdc
+avax-c/usdc
+linea/usdc
+monad/usdc
+```
+
+See [Supported Coins](/api/crypto/supported-coins) for the complete catalog.
+
+## Important Notes
+
+<Warning>
+  **Minimum amounts:** Always check the minimum transaction amount before displaying payment details. Amounts below the minimum can get stuck in the receiving address because the forwarding cost exceeds the payment value.
+</Warning>
+
+<Warning>
+  **Network matching:** The merchant wallet address must match the selected network. For example, you cannot use an Ethereum address for Bitcoin payments.
+</Warning>
+
+<Warning>
+  **Callback uniqueness:** Reusing the same callback URL (including query parameters) returns the same temporary receiving address. Always include a unique identifier (like order ID) in your callback URL.
+</Warning>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Hosted Checkout" icon="browser" href="/api/crypto/hosted-checkout">
+    Use multi-coin hosted payment page
+  </Card>
+  <Card title="Supported Coins" icon="coins" href="/api/crypto/supported-coins">
+    View minimum amounts and pricing
+  </Card>
+</CardGroup>

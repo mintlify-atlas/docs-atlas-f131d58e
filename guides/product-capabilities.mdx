@@ -1,0 +1,355 @@
+---
+title: "Product Capabilities"
+description: "Understanding PayGate surfaces and choosing the right integration path for your use case"
+---
+
+<Info>
+  Last verified: 2026-03-14. Use this guide when deciding which PayGate surface matches your project requirements.
+</Info>
+
+## Surface Comparison
+
+PayGate offers multiple integration surfaces, each optimized for different merchant scenarios:
+
+| Surface | User Experience | Implementation | Best Fit | Hard Constraints |
+| --- | --- | --- | --- | --- |
+| **Credit-card gateway** | Redirect to provider checkout | Card Postman collection + redirects | Merchant wants card acceptance without direct provider accounts | No iframe; use encrypted `address_in`; provider list can drift |
+| **Crypto gateway** | Pay to generated wallet or hosted page | Crypto Postman collection | Self-hosted crypto with instant forwarding | Respect minimums; ticker-specific compatibility |
+| **Payment link generator** | Shared hosted card/onramp link | `payment-link-generator` repo | Freelancer or no-site merchant | Same card gateway rules apply |
+| **Crypto wallet generator** | Generated wallet + QR code | `crypto-receiving-wallet-generator` repo | No-site crypto collection | Wrong-token forwarding limited to TRC-20/EVM |
+| **Swap widget** | Wallet-based exchange | `no-kyc-crypto-exchange-swap-widget` repo | Swap/exchange UX | Keep separate from payment checkout |
+| **White-label card gateway** | Branded API/checkout domains | `white-label-api` repo + Cloudflare Worker | Reseller wants branded card gateway | Keep upstream `api.paygate.to`; replace placeholders |
+| **White-label crypto gateway** | Branded crypto API | `white-label-api` repo + crypto affiliate routes | Reseller wants branded crypto gateway | Different `domain` convention than card mode |
+
+## Official Product Pages
+
+<CardGroup cols={2}>
+  <Card title="Credit-Card Gateway" icon="credit-card" href="https://paygate.to/instant-payment-gateway/">
+    Accept credit cards and onramp payments
+  </Card>
+  <Card title="Crypto Gateway" icon="bitcoin" href="https://paygate.to/crypto-payment-gateway-no-kyc-instant-payouts/">
+    Self-hosted crypto payments with instant forwarding
+  </Card>
+  <Card title="Payment Links" icon="link" href="https://paygate.to/payment-link/">
+    Generate and share hosted payment links
+  </Card>
+  <Card title="Wallet Generator" icon="wallet" href="https://paygate.to/crypto-payment-address-wallet-generator/">
+    Create forwarding wallets for crypto collection
+  </Card>
+  <Card title="Swap Widget" icon="arrow-right-arrow-left" href="https://paygate.to/no-kyc-crypto-exchange-swap/">
+    No-KYC crypto exchange interface
+  </Card>
+  <Card title="Card White-Label" icon="tag" href="https://paygate.to/affiliate-white-label/">
+    Branded card gateway for affiliates
+  </Card>
+  <Card title="Crypto White-Label" icon="tag" href="https://paygate.to/white-label-crypto-payment-gateway/">
+    Branded crypto gateway for resellers
+  </Card>
+  <Card title="Custom Domain Guide" icon="globe" href="https://paygate.to/white-label-api-custom-domain-guide/">
+    Set up custom domains with Cloudflare
+  </Card>
+</CardGroup>
+
+## Card Gateway Highlights
+
+<Accordion title="Product Positioning">
+  Official product and documentation position the card gateway as:
+  
+  - **No signup required** - Start accepting payments immediately
+  - **No API key needed** - Simplified authentication model
+  - **Instant payout** - Direct to merchant wallet
+  - **Provider-handled KYC** - Customer verification managed by payment providers
+  - **No chargeback liability** - Protection for merchants
+</Accordion>
+
+<Accordion title="Implementation Consequences">
+  These product features create specific implementation requirements:
+  
+  ### Runtime Provider Selection
+  
+  - Provider availability changes dynamically
+  - Check `provider-status` endpoint before selection
+  - Consider hosted multi-provider mode for automatic failover
+  
+  ### Payout Wallet Compatibility
+  
+  - Wallet must support the payout network (typically Polygon USDC)
+  - Validate wallet address format before integration
+  - Test with small amounts first
+  
+  ### Callback-Driven State Management
+  
+  - The callback is the authoritative trigger for order state updates
+  - Implement idempotent callback handling
+  - Store `ipn_token` for deduplication
+  
+  ### Hosted Multi-Provider Mode
+  
+  - Easier than manual provider selection for most merchants
+  - Automatic provider failover
+  - Reduced integration complexity
+</Accordion>
+
+<CodeGroup>
+```bash Card Wallet Request
+python3 scripts/validate_paygate_request.py \
+  --mode wallet \
+  --address 0xF977814e90dA44bFA03b6295A0616a897441aceC \
+  --callback 'https://merchant.example.com/callback?order_id=123'
+```
+
+```bash Card Checkout Request
+python3 scripts/validate_paygate_request.py \
+  --mode process-payment \
+  --encrypted-address 'ENCODED_ADDRESS' \
+  --amount 19.99 \
+  --provider moonpay \
+  --email buyer@example.com \
+  --currency USD
+```
+</CodeGroup>
+
+## Crypto Gateway Highlights
+
+<Accordion title="Product Positioning">
+  Official product and documentation position the crypto gateway as:
+  
+  - **Self-hosted by default** - Run on your own infrastructure
+  - **No signup required** - Start immediately
+  - **No API key needed** - Simplified integration
+  - **Instant forwarding** - Automatic after confirmation
+  - **Multi-network support** - Many chains through single API
+</Accordion>
+
+<Accordion title="Implementation Consequences">
+  These features create important technical considerations:
+  
+  ### Flow Selection
+  
+  Choose between:
+  - **Per-ticker self-hosted** - Generate wallet for specific coin on your site
+  - **Hosted multi-coin** - Redirect to PayGate-hosted selection page
+  
+  ### Minimum Amounts Are Critical
+  
+  <Warning>
+    Sub-minimum payments can become stuck and are not automatically forwarded. Always validate minimum amounts before presenting payment UI.
+  </Warning>
+  
+  - Query `info.php` or `aff-info.php` for current minimums
+  - Display minimums to customers before payment
+  - Reject or warn on sub-minimum payment attempts
+  
+  ### Network Compatibility
+  
+  - **EVM chains**: Broad wrong-token forwarding support
+  - **TRC-20 (Tron)**: Wrong-token forwarding supported
+  - **Non-EVM chains**: Limited or no wrong-token forwarding
+  
+  ### Wallet Compatibility Validation
+  
+  - Ensure merchant wallet supports the selected network
+  - Test wallet generation before production
+  - Verify forwarding works for target network
+</Accordion>
+
+<CodeGroup>
+```bash Crypto Single-Coin Wallet
+python3 scripts/validate_paygate_request.py \
+  --mode crypto-wallet \
+  --ticker polygon/usdc \
+  --address 0xF977814e90dA44bFA03b6295A0616a897441aceC \
+  --callback 'https://merchant.example.com/callback?invoice=123'
+```
+
+```bash Crypto Multi-Coin Hosted
+python3 scripts/validate_paygate_request.py \
+  --mode crypto-multi-hosted-wallet \
+  --fiat-amount 139.99 \
+  --fiat-currency USD \
+  --callback 'https://merchant.example.com/callback?invoice=123' \
+  --network-wallet evm=0x4D7a0Ac80Fd4D3D136220dde9cca3F87EbDcdf15 \
+  --network-wallet btc=bc1q3fpa39wmztes85sxr4v7rjufd0eec7jpnxdmzl \
+  --network-wallet trc20=TXkAFu57udvWQpHvPmSAWS2tGvgYqbTYaz
+```
+</CodeGroup>
+
+## White-Label Highlights
+
+<Accordion title="Product Positioning">
+  Both card and crypto white-label offerings position the product as:
+  
+  - **Open affiliate access** - Anyone can become an affiliate
+  - **Cloudflare-based custom domains** - Use your own branded domains
+  - **Instant dual payouts** - To both merchant and affiliate wallets
+  - **Open-source plugins** - Rebrandable platform integrations
+</Accordion>
+
+<Accordion title="Implementation Consequences">
+  ### Custom Domains Are Routing Problems
+  
+  - Custom domains use Cloudflare Workers for proxying
+  - Not an application rewrite - configure worker routing
+  - DNS must point to Cloudflare with proxy enabled
+  
+  ### Affiliate Wallet Privacy
+  
+  <Tip>
+    If selling gateway services to sub-merchants, hide your affiliate wallet in the worker configuration when possible. This prevents sub-merchants from bypassing your affiliate commission.
+  </Tip>
+  
+  ### Sub-Affiliate Complexity
+  
+  Advanced sub-affiliate models require:
+  - Exact fee mathematics validation
+  - Clear operator documentation
+  - Wallet distinctness validation
+  - Commission flow testing
+</Accordion>
+
+## Plugin and Module Sources
+
+<Tabs>
+  <Tab title="Credit-Card Ecosystem">
+    ### WooCommerce
+    - WordPress plugin page linked from official site
+    - Source: [`WooCommerce-Instant-Payment-Gateway`](https://github.com/paygate-to/WooCommerce-Instant-Payment-Gateway)
+    
+    ### WHMCS
+    - Source: [`WHMCS-Instant-Payment-Gateway`](https://github.com/paygate-to/WHMCS-Instant-Payment-Gateway)
+    
+    ### OpenCart
+    - Source: [`OpenCart-Instant-Payment-Gateway`](https://github.com/paygate-to/OpenCart-Instant-Payment-Gateway)
+    
+    ### PrestaShop
+    - Source: [`PrestaShop-Instant-Payment-Gateway`](https://github.com/paygate-to/PrestaShop-Instant-Payment-Gateway)
+    
+    ### HOSTINPL Variant
+    - Source: [`HOSTINPL-Credit-Card-Gateway`](https://github.com/paygate-to/HOSTINPL-Credit-Card-Gateway)
+  </Tab>
+  
+  <Tab title="Crypto Ecosystem">
+    ### WooCommerce
+    - Source: [`WooCommerce-Crypto-Payment-Gateway`](https://github.com/paygate-to/WooCommerce-Crypto-Payment-Gateway)
+    
+    ### WHMCS
+    - Source: [`WHMCS-Crypto-Payment-Gateway`](https://github.com/paygate-to/WHMCS-Crypto-Payment-Gateway)
+  </Tab>
+  
+  <Tab title="No-Site Tools">
+    ### Payment Link Generator
+    - Source: [`payment-link-generator`](https://github.com/paygate-to/payment-link-generator)
+    - Generate hosted card/onramp payment links
+    
+    ### Crypto Receiving Wallet Generator
+    - Source: [`crypto-receiving-wallet-generator`](https://github.com/paygate-to/crypto-receiving-wallet-generator)
+    - Create forwarding wallets with QR codes
+    
+    ### Swap Widget
+    - Source: [`no-kyc-crypto-exchange-swap-widget`](https://github.com/paygate-to/no-kyc-crypto-exchange-swap-widget)
+    - No-KYC exchange interface
+  </Tab>
+</Tabs>
+
+## Decision Guide: Which Surface To Pick
+
+<Steps>
+  <Step title="Assess Merchant Requirements">
+    Choose the **smallest surface** that solves the actual request:
+  </Step>
+  
+  <Step title="Match Use Case to Surface">
+    <Accordion title="Merchant has custom backend + wants card acceptance">
+      **Use:** Card API directly
+      
+      - Integrate using Postman collection
+      - Implement wallet request → checkout redirect flow
+      - Build callback handler for order updates
+    </Accordion>
+    
+    <Accordion title="Merchant has custom backend + wants crypto">
+      **Use:** Crypto API directly
+      
+      - Choose between per-ticker or multi-coin hosted
+      - Implement wallet generation
+      - Build callback handler with pending support
+    </Accordion>
+    
+    <Accordion title="Merchant has no website">
+      **Use:** No-site tools
+      
+      - **For card/onramp**: Payment link generator
+      - **For crypto**: Forwarding wallet generator
+      - Share links/QR codes directly with customers
+    </Accordion>
+    
+    <Accordion title="Merchant wants branded domains + affiliate revenue">
+      **Use:** White-label worker route + relevant API
+      
+      - Deploy Cloudflare Worker for domain routing
+      - Configure affiliate wallet injection
+      - Test both API and checkout branded URLs
+    </Accordion>
+    
+    <Accordion title="Merchant asks for swap or exchange">
+      **Use:** Swap widget surface
+      
+      <Warning>
+        Do NOT use payment gateway flows for swap/exchange use cases. The swap widget is a separate product.
+      </Warning>
+    </Accordion>
+  </Step>
+</Steps>
+
+## Capability Boundaries
+
+<Warning>
+  **Critical Distinctions**
+</Warning>
+
+<Accordion title="Do not mix swap widget into checkout flow">
+  The swap widget is a separate product for exchange use cases. Unless the user explicitly wants both swap and checkout functionality, keep them separate.
+</Accordion>
+
+<Accordion title="Do not assume shared callback semantics">
+  Card and crypto gateways have different:
+  - Callback parameter names
+  - Minimum amount handling
+  - Pending state behavior
+  - Reconciliation field requirements
+  
+  Always refer to the specific API documentation for your chosen surface.
+</Accordion>
+
+<Accordion title="Do not assume plugin repos are current">
+  Plugin repositories may lag behind live API endpoints for:
+  - Provider availability
+  - Ticker support
+  - API parameter changes
+  
+  Always validate against live `provider-status` and `info.php` endpoints.
+</Accordion>
+
+<Accordion title="Do not assume site mirror is source of truth">
+  The site mirror repository is for reference only. For API contracts and implementation details, always use:
+  - Official Postman collections
+  - Live API documentation
+  - This documentation site
+</Accordion>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Development Workflow" icon="code" href="/guides/development-workflow">
+    Practical build loop and validation scripts
+  </Card>
+  <Card title="Card API Reference" icon="credit-card" href="/api/credit-card/overview">
+    Credit card gateway API documentation
+  </Card>
+  <Card title="Crypto API Reference" icon="bitcoin" href="/api/crypto/overview">
+    Crypto gateway API documentation
+  </Card>
+  <Card title="White-Label Setup" icon="cloud" href="/whitelabel/overview">
+    Cloudflare Worker configuration guide
+  </Card>
+</CardGroup>

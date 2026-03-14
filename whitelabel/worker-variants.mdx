@@ -1,0 +1,404 @@
+---
+title: 'Worker Variants'
+description: 'Official worker template variants and selection guide'
+---
+
+## Official Variant Matrix
+
+PayGate provides six official worker variants for different white-label scenarios:
+
+| Variant | Primary Use | Key Behavior |
+| --- | --- | --- |
+| **Standard domain cloak** | Branded routing without affiliate injection | Rewrites host to `api.paygate.to`; appends `domain=checkout.example.com` |
+| **Hidden affiliate default** | Hidden affiliate wallet for card flow | Rewrites `/wallet.php` to `/affiliate.php`; injects `affiliate=<wallet>` |
+| **Hidden affiliate crypto-capable** | Hidden affiliate for card + multi-chain crypto | Rewrites `/wallet.php` to `/custom-affiliate.php`; injects chain-specific wallets |
+| **Custom affiliate split** | Explicit two-way commission split | Rewrites `/wallet.php` to `/custom-affiliate.php`; injects `affiliate_fee` and `merchant_fee` |
+| **Advanced full white-label** | Operator-controlled affiliate + sub-affiliate | Supports `/set-affiliate.php` to downstream `custom-sub-affiliate` routing |
+| **Downstream sub-affiliate** | Example for reseller pointing to branded upstream | Uses `targetUrl = 'https://api.white-labeled-domain.com'` |
+
+## Variant Selection Rules
+
+<Steps>
+  <Step title="Basic Branding Only">
+    Use `worker.js` (standard domain cloak) if you only need branded domains without affiliate injection.
+  </Step>
+  <Step title="Hidden Affiliate - Card Only">
+    Use `hidden-affiliate-address-version/worker.js` for the default hidden affiliate model for card traffic.
+  </Step>
+  <Step title="Hidden Affiliate - Card + Crypto">
+    Use `crypto-worker.js` to inject affiliate wallets across card and crypto paths with one worker.
+  </Step>
+  <Step title="Explicit Fee Split">
+    Use `custom-affiliate.js` if you need an explicit merchant/affiliate split with documented endpoints.
+  </Step>
+  <Step title="Sub-Affiliate Distribution">
+    Use the advanced full white-label worker only when you truly need sub-affiliate distribution.
+  </Step>
+</Steps>
+
+<Warning>
+Treat the increased-commission preset folders as specialized repo artifacts, not the default safe template.
+</Warning>
+
+## 1. Standard Domain Cloak
+
+**Repository Path:** `worker.js`
+
+### Use Case
+Brand your payment gateway without earning affiliate commissions. Simplest deployment model.
+
+### Code Example
+
+```javascript
+const targetUrl = 'https://api.paygate.to';
+const brandedCheckoutDomain = 'checkout.yourbrand.com';
+
+async function handleRequest(request) {
+  const url = new URL(request.url);
+  
+  // Rewrite to PayGate upstream
+  url.hostname = new URL(targetUrl).hostname;
+  
+  // Append branded domain
+  url.searchParams.set('domain', brandedCheckoutDomain);
+  
+  const headers = new Headers(request.headers);
+  headers.set('PGTO-IPCountry', request.cf?.country || 'XX');
+  
+  const response = await fetch(url.toString(), {
+    method: request.method,
+    headers: headers,
+    body: request.body,
+    redirect: 'manual'
+  });
+  
+  const newResponse = new Response(response.body, response);
+  newResponse.headers.set('Access-Control-Allow-Origin', '*');
+  
+  return newResponse;
+}
+
+addEventListener('fetch', event => {
+  event.respondWith(handleRequest(event.request));
+});
+```
+
+### Key Characteristics
+- No wallet endpoint rewrite
+- Appends `domain=checkout.yourbrand.com`
+- No affiliate parameter injection
+
+## 2. Hidden Affiliate Default
+
+**Repository Path:** `hidden-affiliate-address-version/worker.js`
+
+### Use Case
+Earn affiliate commissions on card payments without exposing your affiliate wallet to merchants.
+
+### Path Rewrite Pattern
+
+```
+/wallet.php → /affiliate.php
+```
+
+### Code Example
+
+```javascript
+const targetUrl = 'https://api.paygate.to';
+const affiliateWallet = '0xYourAffiliateWallet';
+const brandedCheckoutDomain = 'checkout.yourbrand.com';
+
+async function handleRequest(request) {
+  const url = new URL(request.url);
+  
+  // Rewrite wallet endpoint to affiliate endpoint
+  if (url.pathname === '/wallet.php' || url.pathname === '/control/wallet.php') {
+    url.pathname = '/affiliate.php';
+  }
+  
+  url.hostname = new URL(targetUrl).hostname;
+  
+  // Inject affiliate wallet
+  url.searchParams.set('affiliate', affiliateWallet);
+  url.searchParams.set('domain', brandedCheckoutDomain);
+  
+  const headers = new Headers(request.headers);
+  headers.set('PGTO-IPCountry', request.cf?.country || 'XX');
+  
+  const response = await fetch(url.toString(), {
+    method: request.method,
+    headers: headers,
+    body: request.body,
+    redirect: 'manual'
+  });
+  
+  const newResponse = new Response(response.body, response);
+  newResponse.headers.set('Access-Control-Allow-Origin', '*');
+  
+  return newResponse;
+}
+
+addEventListener('fetch', event => {
+  event.respondWith(handleRequest(event.request));
+});
+```
+
+### Key Characteristics
+- Rewrites `/wallet.php` to `/affiliate.php`
+- Injects `affiliate=<wallet>` parameter
+- Card payments only
+
+## 3. Hidden Affiliate Crypto-Capable
+
+**Repository Path:** `hidden-affiliate-address-version/crypto-worker.js`
+
+### Use Case
+Earn affiliate commissions on both card and crypto payments with chain-specific wallet injection.
+
+### Path Rewrite Pattern
+
+```
+/wallet.php → /custom-affiliate.php
+```
+
+### Chain-Specific Wallet Mapping
+
+```javascript
+function getAffiliateWallet(pathname) {
+  // Card/Control flow - EVM wallet
+  if (pathname.startsWith('/control/')) {
+    return '0xYourEVMWallet';
+  }
+  
+  // Bitcoin
+  if (pathname.startsWith('/crypto/btc')) {
+    return 'bc1qYourBTCWallet';
+  }
+  
+  // Bitcoin Cash
+  if (pathname.startsWith('/crypto/bch')) {
+    return 'bitcoincash:qzYourBCHWallet';
+  }
+  
+  // Litecoin
+  if (pathname.startsWith('/crypto/ltc')) {
+    return 'ltc1qYourLTCWallet';
+  }
+  
+  // Dogecoin
+  if (pathname.startsWith('/crypto/doge')) {
+    return 'DYourDOGEWallet';
+  }
+  
+  // TRON/TRC20
+  if (pathname.startsWith('/crypto/trx') || pathname.startsWith('/crypto/trc20')) {
+    return 'TYourTRONWallet';
+  }
+  
+  // Solana
+  if (pathname.startsWith('/crypto/sol')) {
+    return 'YourSolanaWallet';
+  }
+  
+  // EVM chains (ETH, BSC, Polygon, Arbitrum, etc.)
+  if (pathname.startsWith('/crypto/eth') ||
+      pathname.startsWith('/crypto/bep20') ||
+      pathname.startsWith('/crypto/erc20') ||
+      pathname.startsWith('/crypto/arbitrum') ||
+      pathname.startsWith('/crypto/polygon') ||
+      pathname.startsWith('/crypto/avax-c') ||
+      pathname.startsWith('/crypto/optimism') ||
+      pathname.startsWith('/crypto/base') ||
+      pathname.startsWith('/crypto/monad')) {
+    return '0xYourEVMWallet';
+  }
+  
+  // Default to EVM wallet
+  return '0xYourEVMWallet';
+}
+```
+
+<Warning>
+Use network-correct wallet formats for every chain. Do not assume one wallet fits every chain.
+</Warning>
+
+### Key Characteristics
+- Supports both card and crypto flows
+- Injects chain-specific affiliate wallets
+- Rewrites `/wallet.php` to `/custom-affiliate.php`
+
+## 4. Custom Affiliate Split
+
+**Repository Path:** `hidden-affiliate-address-version/Custom-Affiliate-Commission/custom-affiliate.js`
+
+### Use Case
+Explicit two-way commission split with documented fee percentages.
+
+### Path Rewrite Pattern
+
+```
+/wallet.php → /custom-affiliate.php
+```
+
+### Code Example
+
+```javascript
+const targetUrl = 'https://api.paygate.to';
+const affiliateFee = 0.50;  // 50% to affiliate
+const merchantFee = 0.49;   // 49% to merchant
+// Total must equal 0.99
+
+async function handleRequest(request) {
+  const url = new URL(request.url);
+  
+  if (url.pathname === '/wallet.php' || url.pathname === '/control/wallet.php') {
+    url.pathname = '/custom-affiliate.php';
+  }
+  
+  url.hostname = new URL(targetUrl).hostname;
+  
+  // Inject fee split
+  url.searchParams.set('affiliate_fee', affiliateFee.toString());
+  url.searchParams.set('merchant_fee', merchantFee.toString());
+  url.searchParams.set('domain', 'checkout.yourbrand.com');
+  
+  const headers = new Headers(request.headers);
+  headers.set('PGTO-IPCountry', request.cf?.country || 'XX');
+  
+  const response = await fetch(url.toString(), {
+    method: request.method,
+    headers: headers,
+    body: request.body,
+    redirect: 'manual'
+  });
+  
+  const newResponse = new Response(response.body, response);
+  newResponse.headers.set('Access-Control-Allow-Origin', '*');
+  
+  return newResponse;
+}
+
+addEventListener('fetch', event => {
+  event.respondWith(handleRequest(event.request));
+});
+```
+
+### Fee Constraint
+
+```
+affiliate_fee + merchant_fee = 0.99
+```
+
+### Key Characteristics
+- Explicit fee split parameters
+- Public documented endpoints
+- Two-way commission model
+
+## 5. Advanced Full White-Label with Sub-Affiliate
+
+**Repository Path:** `hidden-affiliate-address-version/Advanced-Full-White-label-with-sub-affiliate/worker.js`
+
+### Use Case
+Operator-controlled affiliate with downstream sub-affiliate card flow. For payment gateway resellers.
+
+### Path Rewrite Pattern
+
+```
+/set-affiliate.php → /control/custom-sub-affiliate.php
+```
+
+### Query Parameter Injection
+
+```javascript
+url.searchParams.set('affiliate', operatorWallet);
+url.searchParams.set('sub_affiliate', resellerWallet);
+url.searchParams.set('affiliate_fee', '0.30');
+url.searchParams.set('sub_affiliate_fee', '0.20');
+url.searchParams.set('merchant_fee', '0.49');
+```
+
+### Fee Constraint
+
+```
+affiliate_fee + sub_affiliate_fee + merchant_fee = 0.99
+```
+
+### Key Characteristics
+- Three-way commission split
+- Supports downstream resellers
+- Operator controls primary affiliate wallet
+
+## 6. Downstream Sub-Affiliate Example
+
+**Repository Path:** `hidden-affiliate-address-version/Advanced-Full-White-label-with-sub-affiliate/Example-For-your-sub-affiliate/sub-affiliate-worker.js`
+
+### Use Case
+Example worker for a reseller pointing to your branded upstream (not PayGate).
+
+### Code Example
+
+```javascript
+// IMPORTANT: Replace with your white-labeled domain
+const targetUrl = 'https://api.yourbrand.com';
+const brandedCheckoutDomain = 'checkout.reseller-website.com';
+
+async function handleRequest(request) {
+  const url = new URL(request.url);
+  
+  // Rewrite to YOUR branded upstream
+  url.hostname = new URL(targetUrl).hostname;
+  url.searchParams.set('domain', brandedCheckoutDomain);
+  
+  const headers = new Headers(request.headers);
+  headers.set('PGTO-IPCountry', request.cf?.country || 'XX');
+  
+  const response = await fetch(url.toString(), {
+    method: request.method,
+    headers: headers,
+    body: request.body,
+    redirect: 'manual'
+  });
+  
+  const newResponse = new Response(response.body, response);
+  newResponse.headers.set('Access-Control-Allow-Origin', '*');
+  
+  return newResponse;
+}
+
+addEventListener('fetch', event => {
+  event.respondWith(handleRequest(event.request));
+});
+```
+
+<Warning>
+This is the ONLY variant where you change `targetUrl` from `https://api.paygate.to`. The reseller points to YOUR white-labeled domain, not PayGate.
+</Warning>
+
+### Key Characteristics
+- Points to your branded upstream
+- Used by your resellers/sub-affiliates
+- You must provide this template to resellers
+
+## Variant Comparison Table
+
+| Feature | Standard | Hidden Affiliate | Crypto-Capable | Custom Split | Advanced | Sub-Affiliate |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Domain branding | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Affiliate injection | ✗ | ✓ | ✓ | ✓ | ✓ | ✗ |
+| Card payments | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Crypto payments | ✓ | ✗ | ✓ | ✗ | ✗ | ✓ |
+| Chain-specific wallets | ✗ | ✗ | ✓ | ✗ | ✗ | ✗ |
+| Explicit fee split | ✗ | ✗ | ✗ | ✓ | ✓ | ✗ |
+| Sub-affiliate support | ✗ | ✗ | ✗ | ✗ | ✓ | ✗ |
+| Custom upstream | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ |
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Affiliate Injection" icon="wallet" href="/whitelabel/affiliate-injection">
+    Learn how to inject affiliate wallets
+  </Card>
+  <Card title="Deployment Guide" icon="rocket" href="/whitelabel/deployment">
+    Deploy your chosen worker variant
+  </Card>
+</CardGroup>

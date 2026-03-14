@@ -1,0 +1,524 @@
+---
+title: Preflight Checks
+description: Comprehensive runtime validation before deployment
+---
+
+The `paygate_preflight.sh` script performs comprehensive pre-deployment validation of all critical PayGate services and optionally audits your Cloudflare worker configuration.
+
+## Overview
+
+This all-in-one preflight script:
+- Validates provider status and availability
+- Checks core card payment endpoints
+- Verifies crypto catalogs and hosted checkout
+- Tests documentation accessibility
+- Audits GitHub repository availability
+- Optionally runs worker configuration audit
+
+## Usage
+
+### Basic Usage
+
+```bash
+bash paygate_preflight.sh
+```
+
+Runs all health checks without worker audit.
+
+### With Worker Audit
+
+```bash
+bash paygate_preflight.sh /path/to/worker.js
+```
+
+Runs all health checks and audits the specified worker file.
+
+## What It Checks
+
+The preflight script performs 5 validation phases:
+
+<Steps>
+  <Step title="Provider Status">
+    Checks payment provider availability:
+    
+    - Fetches `https://api.paygate.to/control/provider-status`
+    - Validates JSON response structure
+    - Counts active, redirected, and unstable providers
+    - Fails if no providers are available
+    
+    **Example output:**
+    ```
+    [1/5] Checking provider-status endpoint...
+    PASS: providers=8 active=6 redirected=1 unstable=1
+    ```
+  </Step>
+  
+  <Step title="Card Payment Endpoints">
+    Verifies core checkout pages are reachable:
+    
+    - `/control/wallet.php` - Wallet generation
+    - `/process-payment.php` - Card checkout
+    - `/pay.php` - Universal payment page
+    
+    Accepts HTTP 200 (success) or 400 (missing parameters) as valid.
+    
+    **Example output:**
+    ```
+    [2/5] Checking core card and checkout pages are reachable...
+    PASS: https://api.paygate.to/control/wallet.php returned HTTP 400
+    PASS: https://checkout.paygate.to/process-payment.php returned HTTP 400
+    PASS: https://checkout.paygate.to/pay.php returned HTTP 400
+    ```
+  </Step>
+  
+  <Step title="Crypto Endpoints">
+    Validates cryptocurrency catalogs and hosted checkout:
+    
+    - `/crypto/info.php` - Base crypto catalog
+    - `/crypto/aff-info.php` - Affiliate crypto catalog
+    - `/crypto/hosted.php` - Hosted crypto checkout
+    - Postman API documentation
+    
+    Verifies catalogs contain expected keys (`btc`, `bep20`).
+    
+    **Example output:**
+    ```
+    [3/5] Checking crypto catalogs and hosted endpoints...
+    PASS: crypto catalogs base_keys=25 affiliate_keys=25
+    PASS: https://checkout.paygate.to/crypto/hosted.php returned HTTP 400
+    PASS: https://documenter.getpostman.com/view/14826208/2sA3Bj9aBi returned HTTP 200
+    PASS: https://documenter.getpostman.com/view/14826208/2sAXjF8ujk returned HTTP 200
+    ```
+  </Step>
+  
+  <Step title="Repository Availability">
+    Checks GitHub repository access:
+    
+    - Fetches white-label-api repository metadata
+    - Verifies hidden-affiliate-address-version directory
+    - Reports last push timestamp and variant count
+    
+    **Example output:**
+    ```
+    [4/5] Checking white-label repository availability...
+    PASS: paygate-to/white-label-api pushed_at=2026-02-28T14:22:10Z hidden_affiliate_entries=7
+    ```
+  </Step>
+  
+  <Step title="Worker Audit (Optional)">
+    If worker file path provided, runs full configuration audit:
+    
+    - Validates required header forwarding
+    - Checks for sample placeholder replacement
+    - Verifies CORS and routing configuration
+    
+    **Example output:**
+    ```
+    [5/5] Optional worker audit...
+    RESULT: PASS
+    ```
+    
+    Or if no worker provided:
+    ```
+    [5/5] Optional worker audit...
+    SKIP: no worker file argument provided
+    ```
+  </Step>
+</Steps>
+
+## Example Output
+
+### Successful Preflight
+
+```bash
+$ bash paygate_preflight.sh worker.js
+== PayGate preflight ==
+Timestamp: 2026-03-14T15:45:32Z
+
+[1/5] Checking provider-status endpoint...
+PASS: providers=8 active=6 redirected=1 unstable=1
+
+[2/5] Checking core card and checkout pages are reachable...
+PASS: https://api.paygate.to/control/wallet.php returned HTTP 400
+PASS: https://checkout.paygate.to/process-payment.php returned HTTP 400
+PASS: https://checkout.paygate.to/pay.php returned HTTP 400
+
+[3/5] Checking crypto catalogs and hosted endpoints...
+PASS: crypto catalogs base_keys=25 affiliate_keys=25
+PASS: https://checkout.paygate.to/crypto/hosted.php returned HTTP 400
+PASS: https://documenter.getpostman.com/view/14826208/2sA3Bj9aBi returned HTTP 200
+PASS: https://documenter.getpostman.com/view/14826208/2sAXjF8ujk returned HTTP 200
+
+[4/5] Checking white-label repository availability...
+PASS: paygate-to/white-label-api pushed_at=2026-02-28T14:22:10Z hidden_affiliate_entries=7
+
+[5/5] Optional worker audit...
+RESULT: PASS
+
+RESULT: PRECHECK PASS
+```
+
+### Failed Preflight
+
+```bash
+$ bash paygate_preflight.sh worker.js
+== PayGate preflight ==
+Timestamp: 2026-03-14T15:50:18Z
+
+[1/5] Checking provider-status endpoint...
+FAIL: provider-status did not return providers array
+```
+
+Script exits immediately on first failure with exit code 1.
+
+## Exit Codes
+
+| Code | Status | Description |
+|------|--------|-------------|
+| 0 | Success | All checks passed |
+| 1 | Failure | One or more checks failed |
+| 2 | Error | Missing dependencies or invalid worker file |
+
+## Dependencies
+
+Required tools (automatically checked on startup):
+
+```bash
+curl    # HTTP client
+jq      # JSON processor
+rg      # ripgrep for pattern matching
+```
+
+Install missing dependencies:
+
+```bash
+# macOS
+brew install curl jq ripgrep
+
+# Ubuntu/Debian
+sudo apt-get update && sudo apt-get install curl jq ripgrep
+
+# Fedora/RHEL
+sudo dnf install curl jq ripgrep
+
+# Alpine Linux
+apk add curl jq ripgrep
+```
+
+## Integration Examples
+
+### Deployment Pipeline
+
+```bash
+#!/bin/bash
+# deploy.sh
+
+set -e
+
+echo "Running PayGate preflight checks..."
+if ! bash scripts/paygate_preflight.sh worker.js; then
+  echo "ERROR: Preflight checks failed"
+  exit 1
+fi
+
+echo "Deploying to Cloudflare Workers..."
+wrangler deploy
+
+echo "Deployment complete!"
+```
+
+### GitHub Actions
+
+```yaml
+name: Deploy to Production
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  preflight-and-deploy:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y curl jq ripgrep
+      
+      - name: Run preflight checks
+        run: bash scripts/paygate_preflight.sh worker.js
+      
+      - name: Deploy to Cloudflare
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CF_API_TOKEN }}
+```
+
+### GitLab CI/CD
+
+```yaml
+stages:
+  - validate
+  - deploy
+
+preflight:
+  stage: validate
+  image: ubuntu:22.04
+  before_script:
+    - apt-get update && apt-get install -y curl jq ripgrep bash
+  script:
+    - bash scripts/paygate_preflight.sh worker.js
+  only:
+    - main
+    - develop
+
+deploy-production:
+  stage: deploy
+  dependencies:
+    - preflight
+  script:
+    - npx wrangler deploy
+  only:
+    - main
+```
+
+### Docker Health Check
+
+```dockerfile
+FROM ubuntu:22.04
+
+RUN apt-get update && apt-get install -y \
+    curl \
+    jq \
+    ripgrep \
+    bash \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY scripts/ /app/scripts/
+COPY worker.js /app/worker.js
+
+WORKDIR /app
+
+HEALTHCHECK --interval=5m --timeout=30s --start-period=10s --retries=3 \
+  CMD bash scripts/paygate_preflight.sh
+
+CMD ["bash", "scripts/paygate_preflight.sh", "worker.js"]
+```
+
+### Makefile Integration
+
+```makefile
+.PHONY: preflight deploy test
+
+preflight:
+	@echo "Running PayGate preflight checks..."
+	@bash scripts/paygate_preflight.sh worker.js
+
+test: preflight
+	@echo "Running unit tests..."
+	@npm test
+
+deploy: preflight test
+	@echo "Deploying to production..."
+	@wrangler deploy
+	@echo "Deployment complete!"
+```
+
+Usage:
+```bash
+make deploy  # Runs preflight, tests, then deploys
+make preflight  # Just run preflight checks
+```
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="provider-status did not return providers array">
+    **Problem:** The provider status endpoint returned invalid or empty data.
+    
+    **Diagnosis:**
+    ```bash
+    # Check actual response
+    curl -s https://api.paygate.to/control/provider-status | jq .
+    
+    # Verify it contains providers array
+    curl -s https://api.paygate.to/control/provider-status | jq '.providers'
+    ```
+    
+    **Possible causes:**
+    - API is down or returning errors
+    - Network connectivity issues
+    - API response format changed
+  </Accordion>
+  
+  <Accordion title="crypto catalogs did not return expected keys">
+    **Problem:** Crypto info endpoints missing `btc` or `bep20` keys.
+    
+    **Diagnosis:**
+    ```bash
+    # Check crypto info structure
+    curl -s https://api.paygate.to/crypto/info.php | jq 'keys'
+    
+    # Verify specific keys exist
+    curl -s https://api.paygate.to/crypto/info.php | jq 'has("btc"), has("bep20")'
+    ```
+    
+    **Action:** Contact PayGate support if keys are consistently missing.
+  </Accordion>
+  
+  <Accordion title="unable to fetch white-label-api repository metadata">
+    **Problem:** GitHub API request failed.
+    
+    **Diagnosis:**
+    ```bash
+    # Test GitHub API access
+    curl -I https://api.github.com/repos/paygate-to/white-label-api
+    
+    # Check for rate limiting
+    curl -s https://api.github.com/rate_limit | jq '.rate'
+    ```
+    
+    **Solutions:**
+    - Wait if rate limited (resets hourly)
+    - Use authenticated requests for higher limits
+    - Check network access to GitHub API
+  </Accordion>
+  
+  <Accordion title="Worker audit failures">
+    **Problem:** Worker file contains configuration issues.
+    
+    **Action:** See [Worker Audit documentation](/tools/audit-worker) for detailed troubleshooting.
+    
+    Common issues:
+    - Sample placeholders not replaced
+    - Missing CORS headers
+    - Incorrect hostname rewriting
+  </Accordion>
+  
+  <Accordion title="All checks timeout or fail with 000">
+    **Problem:** Network connectivity issues.
+    
+    **Diagnosis:**
+    ```bash
+    # Test basic connectivity
+    ping -c 3 api.paygate.to
+    
+    # Test DNS resolution
+    nslookup api.paygate.to
+    
+    # Test HTTPS connectivity
+    curl -v https://api.paygate.to/control/provider-status
+    ```
+    
+    **Solutions:**
+    - Check firewall rules
+    - Verify DNS settings
+    - Test from different network
+    - Check proxy configuration
+  </Accordion>
+</AccordionGroup>
+
+## Best Practices
+
+<CardGroup cols={2}>
+  <Card title="Run Before Every Deployment" icon="rocket">
+    Always execute preflight checks before deploying to production to catch service outages early.
+  </Card>
+  
+  <Card title="Include in CI/CD" icon="gears">
+    Add to your continuous integration pipeline to prevent deploying during PayGate service disruptions.
+  </Card>
+  
+  <Card title="Monitor Regularly" icon="clock">
+    Schedule periodic preflight checks (e.g., every 15 minutes) to monitor ongoing service health.
+  </Card>
+  
+  <Card title="Alert on Failures" icon="bell">
+    Integrate with monitoring systems to receive alerts when preflight checks fail.
+  </Card>
+</CardGroup>
+
+## Advanced Usage
+
+### Custom Timeout Configuration
+
+Modify curl timeout for slower networks:
+
+```bash
+#!/bin/bash
+# Custom timeout wrapper
+
+export CURL_TIMEOUT=30
+
+# Modify check function
+check_url_with_expected_codes() {
+  local url="$1"
+  shift
+  local code
+  code="$(curl --max-time ${CURL_TIMEOUT:-10} -sS -L -o /dev/null -w '%{http_code}' "$url")"
+  # ... rest of function
+}
+
+source scripts/paygate_preflight.sh
+```
+
+### Selective Check Execution
+
+```bash
+#!/bin/bash
+# Run only specific phases
+
+PHASE="${1:-all}"
+
+case "$PHASE" in
+  provider)
+    # Only check provider status
+    providers_json="$(curl -fsSL 'https://api.paygate.to/control/provider-status')"
+    echo "$providers_json" | jq .
+    ;;
+  crypto)
+    # Only check crypto endpoints
+    curl -fsSL 'https://api.paygate.to/crypto/info.php' | jq 'keys'
+    ;;
+  all)
+    bash scripts/paygate_preflight.sh
+    ;;
+esac
+```
+
+### Prometheus Metrics Export
+
+```bash
+#!/bin/bash
+# Export preflight results as Prometheus metrics
+
+OUTPUT_FILE="/var/lib/node_exporter/textfile_collector/paygate_preflight.prom"
+
+if bash scripts/paygate_preflight.sh > /tmp/preflight.log 2>&1; then
+  echo "paygate_preflight_status 1" > "$OUTPUT_FILE"
+  echo "paygate_preflight_last_success $(date +%s)" >> "$OUTPUT_FILE"
+else
+  echo "paygate_preflight_status 0" > "$OUTPUT_FILE"
+  echo "paygate_preflight_last_failure $(date +%s)" >> "$OUTPUT_FILE"
+fi
+
+echo "paygate_preflight_last_run $(date +%s)" >> "$OUTPUT_FILE"
+```
+
+## Related Tools
+
+<CardGroup cols={3}>
+  <Card title="Request Validation" icon="check-circle" href="/tools/validate-request">
+    Validate API request parameters
+  </Card>
+  
+  <Card title="Worker Audit" icon="search" href="/tools/audit-worker">
+    Detailed worker configuration audit
+  </Card>
+  
+  <Card title="Source Checks" icon="link" href="/tools/check-sources">
+    Comprehensive source availability checks
+  </Card>
+</CardGroup>

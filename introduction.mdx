@@ -1,0 +1,144 @@
+---
+title: Introduction
+description: Comprehensive PayGate implementation and operations guide for credit-card gateway, crypto gateway, payment links, and white-label rebranding.
+---
+
+# PayGate Platform Whitelabel
+
+The PayGate Platform Whitelabel skill provides authoritative documentation, API references, operational runbooks, and validation tooling for building production-grade payment gateway integrations with PayGate.to.
+
+<Note>
+This skill ensures accuracy against current upstream behavior, not just marketing copy or older documentation.
+</Note>
+
+## What is PayGate?
+
+PayGate is a payment gateway platform that enables merchants to accept both credit card and cryptocurrency payments without KYC requirements, with instant payouts directly to merchant wallets.
+
+**Key capabilities:**
+
+- **Credit Card Gateway**: Multi-provider credit card and onramp payments with automatic routing
+- **Crypto Gateway**: Support for 50+ cryptocurrencies across multiple networks with instant forwarding
+- **White-Label**: Cloudflare Worker-based custom domain routing and branding
+- **Affiliate Programs**: Built-in commission splitting for affiliate and sub-affiliate models
+- **E-Commerce Plugins**: Official modules for WooCommerce, WHMCS, OpenCart, and PrestaShop
+
+## Core Features
+
+<CardGroup cols={2}>
+  <Card title="Credit Card Gateway API" icon="credit-card" href="/api/credit-card/overview">
+    Accept credit cards through multiple providers with encrypted wallet generation and hosted checkout
+  </Card>
+  <Card title="Crypto Gateway API" icon="bitcoin" href="/api/crypto/overview">
+    Accept cryptocurrency payments with self-hosted or hosted multi-coin checkout flows
+  </Card>
+  <Card title="White-Label Setup" icon="globe" href="/whitelabel/overview">
+    Deploy custom-branded payment gateways using Cloudflare Workers and your own domains
+  </Card>
+  <Card title="Validation Tools" icon="shield-check" href="/tools/overview">
+    Validate requests, audit worker configs, and run preflight checks before deployment
+  </Card>
+</CardGroup>
+
+## Use Cases
+
+This documentation is designed for:
+
+- **Merchants** integrating PayGate payment flows into custom applications
+- **Developers** building on top of PayGate APIs for credit card or crypto payments
+- **Resellers** deploying white-labeled payment gateways for their customers
+- **Plugin developers** customizing official e-commerce modules with branding
+- **Operations teams** maintaining PayGate integrations in production
+
+## Documentation Structure
+
+<AccordionGroup>
+  <Accordion title="Get Started">
+    Begin with the [Quickstart](/quickstart) guide to understand the integration workflow, then review the [Source Hierarchy](/source-hierarchy) to understand authoritative sources.
+  </Accordion>
+  
+  <Accordion title="Implementation Guides">
+    Deep-dive guides covering [Development Workflow](/guides/development-workflow), [Product Capabilities](/guides/product-capabilities), and [Operations Runbook](/guides/operations-runbook) for production deployments.
+  </Accordion>
+  
+  <Accordion title="API Reference">
+    Complete API documentation for [Credit Card Gateway](/api/credit-card/overview) and [Crypto Gateway](/api/crypto/overview) with endpoint specifications, parameters, and response schemas.
+  </Accordion>
+  
+  <Accordion title="White-Label Setup">
+    Step-by-step instructions for [Cloudflare Workers](/whitelabel/cloudflare-workers), [Worker Variants](/whitelabel/worker-variants), and [Affiliate Injection](/whitelabel/affiliate-injection).
+  </Accordion>
+  
+  <Accordion title="Validation Tools">
+    Scripts and utilities for [Request Validation](/tools/validate-request), [Worker Auditing](/tools/audit-worker), and [Preflight Checks](/tools/preflight-checks).
+  </Accordion>
+</AccordionGroup>
+
+## Source Priority
+
+Always resolve conflicts in this order:
+
+1. **Live runtime endpoints** - Current provider status and coin catalogs
+2. **Official Postman collections** - Credit card and crypto API documentation
+3. **Official PayGate guide pages** - Product capabilities and features
+4. **Official GitHub repos** - Worker templates, plugins, and examples
+5. **Project deployment context** - Your specific callback contracts and domains
+
+<Warning>
+Do not preserve stale provider tables, worker assumptions, or route lists from older copies when live endpoints disagree.
+</Warning>
+
+## Getting Started
+
+<Steps>
+  <Step title="Choose Your Integration Path">
+    Determine whether you need credit card gateway, crypto gateway, white-label custom domain, plugin rebrand, or no-site merchant tooling.
+  </Step>
+  
+  <Step title="Review API Documentation">
+    Read the relevant API reference:
+    - [Credit Card Gateway API](/api/credit-card/overview)
+    - [Crypto Gateway API](/api/crypto/overview)
+  </Step>
+  
+  <Step title="Gather Implementation Inputs">
+    Collect required information:
+    - Merchant payout wallet(s)
+    - Affiliate wallet(s) if used
+    - Callback URL contract
+    - Provider or ticker policy
+    - Branding domains and assets
+  </Step>
+  
+  <Step title="Build and Validate">
+    Use the validation scripts to ensure correctness:
+    - `check_paygate_sources.sh` - Verify sources are reachable
+    - `validate_paygate_request.py` - Validate request construction
+    - `audit_worker_config.sh` - Audit worker configuration
+  </Step>
+  
+  <Step title="Test End-to-End">
+    Complete at least one controlled test payment to verify:
+    - Callback delivery
+    - Idempotent order update
+    - Correct payout wallet
+    - Commission split if enabled
+  </Step>
+</Steps>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Quickstart Guide" icon="rocket" href="/quickstart">
+    Get up and running with your first PayGate integration
+  </Card>
+  <Card title="Development Workflow" icon="code" href="/guides/development-workflow">
+    Learn the practical build loop and command sequence
+  </Card>
+  <Card title="Credit Card API" icon="credit-card" href="/api/credit-card/overview">
+    Explore the credit card gateway API reference
+  </Card>
+  <Card title="Crypto API" icon="bitcoin" href="/api/crypto/overview">
+    Explore the crypto gateway API reference
+  </Card>
+</CardGroup>

@@ -1,0 +1,259 @@
+---
+title: Wallet Generation
+description: Generate encrypted receiving wallet references with optional affiliate splits
+---
+
+## Overview
+
+Wallet generation is the first step in the payment flow. These endpoints create a temporary encrypted receiving wallet reference (`address_in`) that you'll use in the checkout step.
+
+<Warning>
+  **Callback URL must be unique per transaction**
+  
+  The callback URL must contain at least one unique query parameter per order. Reusing the same callback query value returns the same temporary wallet again.
+</Warning>
+
+## Standard Wallet
+
+Generate a basic encrypted wallet reference with no affiliate split.
+
+### Endpoint
+
+```
+GET https://api.paygate.to/control/wallet.php
+```
+
+### Query Parameters
+
+<ParamField query="address" type="string" required>
+  Merchant payout wallet address. Must be a USDC Polygon-compatible wallet.
+</ParamField>
+
+<ParamField query="callback" type="string" required>
+  URL-encoded callback URL. Must contain at least one unique query parameter per transaction.
+</ParamField>
+
+### Response
+
+<ResponseField name="address_in" type="string">
+  Encrypted wallet reference. Use this value in the checkout step.
+</ResponseField>
+
+<ResponseField name="polygon_address_in" type="string">
+  Decrypted receive address for tracking and support. Do not pass this to checkout.
+</ResponseField>
+
+<ResponseField name="callback_url" type="string">
+  Decoded callback URL that will receive payment notifications.
+</ResponseField>
+
+<ResponseField name="ipn_token" type="string">
+  Support and reconciliation token for this payment.
+</ResponseField>
+
+### Example Request
+
+```bash
+curl "https://api.paygate.to/control/wallet.php?address=0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb&callback=https%3A%2F%2Fexample.com%2Fcallback%3Forder_id%3D12345"
+```
+
+### Example Response
+
+```json
+{
+  "address_in": "encrypted_ref_abc123xyz789",
+  "polygon_address_in": "0x8d12A197cB00D4747a1fe03395095ce2A5CC6819",
+  "callback_url": "https://example.com/callback?order_id=12345",
+  "ipn_token": "ipn_tok_9876543210abcdef"
+}
+```
+
+<Warning>
+  Only use `address_in` in your checkout URLs. Never pass `polygon_address_in` or the raw merchant wallet to the checkout step.
+</Warning>
+
+## Default Affiliate Split
+
+Generate a wallet reference with a default affiliate commission split.
+
+### Endpoint
+
+```
+GET https://api.paygate.to/control/affiliate.php
+```
+
+### Query Parameters
+
+<ParamField query="address" type="string" required>
+  Merchant payout wallet address.
+</ParamField>
+
+<ParamField query="callback" type="string" required>
+  URL-encoded callback URL with unique query parameter.
+</ParamField>
+
+<ParamField query="affiliate" type="string" required>
+  Affiliate payout wallet address. Must be different from the merchant wallet.
+</ParamField>
+
+### Response
+
+Same response structure as the standard wallet endpoint.
+
+### Example Request
+
+```bash
+curl "https://api.paygate.to/control/affiliate.php?address=0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb&callback=https%3A%2F%2Fexample.com%2Fcallback%3Forder_id%3D12346&affiliate=0x1234567890abcdef1234567890abcdef12345678"
+```
+
+<Note>
+  The current white-label custom-domain guide describes the bundled default affiliate worker as a **0.5%** affiliate model. If the exact default percentage matters commercially, verify with live documentation before launch.
+</Note>
+
+## Custom Affiliate Split
+
+Generate a wallet with a custom two-way split between merchant and affiliate.
+
+### Endpoint
+
+```
+GET https://api.paygate.to/control/custom-affiliate.php
+```
+
+### Query Parameters
+
+<ParamField query="address" type="string" required>
+  Merchant payout wallet address.
+</ParamField>
+
+<ParamField query="callback" type="string" required>
+  URL-encoded callback URL with unique query parameter.
+</ParamField>
+
+<ParamField query="affiliate" type="string" required>
+  Affiliate payout wallet address.
+</ParamField>
+
+<ParamField query="affiliate_fee" type="number" required>
+  Affiliate fee portion as a decimal (e.g., 0.10 for 10%).
+</ParamField>
+
+<ParamField query="merchant_fee" type="number" required>
+  Merchant fee portion as a decimal (e.g., 0.89 for 89%).
+</ParamField>
+
+### Fee Rule
+
+<Warning>
+  **Fee split must equal 0.99**
+  
+  `affiliate_fee + merchant_fee = 0.99`
+  
+  The remaining 0.01 (1%) is the PayGate service fee.
+</Warning>
+
+### Example Request
+
+```bash
+curl "https://api.paygate.to/control/custom-affiliate.php?address=0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb&callback=https%3A%2F%2Fexample.com%2Fcallback%3Forder_id%3D12347&affiliate=0x1234567890abcdef1234567890abcdef12345678&affiliate_fee=0.10&merchant_fee=0.89"
+```
+
+### Example Response
+
+```json
+{
+  "address_in": "encrypted_ref_custom_abc123",
+  "polygon_address_in": "0x9e12A197cB00D4747a1fe03395095ce2A5CC7920",
+  "callback_url": "https://example.com/callback?order_id=12347",
+  "ipn_token": "ipn_tok_custom_9876543210"
+}
+```
+
+## Custom Sub-Affiliate Split
+
+Generate a wallet with a custom three-way split between merchant, affiliate, and sub-affiliate.
+
+### Endpoint
+
+```
+GET https://api.paygate.to/control/custom-sub-affiliate.php
+```
+
+### Query Parameters
+
+<ParamField query="address" type="string" required>
+  Merchant payout wallet address.
+</ParamField>
+
+<ParamField query="callback" type="string" required>
+  URL-encoded callback URL with unique query parameter.
+</ParamField>
+
+<ParamField query="affiliate" type="string" required>
+  Affiliate payout wallet address.
+</ParamField>
+
+<ParamField query="affiliate_fee" type="number" required>
+  Affiliate fee portion as a decimal.
+</ParamField>
+
+<ParamField query="sub_affiliate" type="string" required>
+  Sub-affiliate payout wallet address.
+</ParamField>
+
+<ParamField query="sub_affiliate_fee" type="number" required>
+  Sub-affiliate fee portion as a decimal.
+</ParamField>
+
+<ParamField query="merchant_fee" type="number" required>
+  Merchant fee portion as a decimal.
+</ParamField>
+
+### Fee Rule
+
+<Warning>
+  **Three-way fee split must equal 0.99**
+  
+  `affiliate_fee + sub_affiliate_fee + merchant_fee = 0.99`
+  
+  The remaining 0.01 (1%) is the PayGate service fee.
+</Warning>
+
+### Example Request
+
+```bash
+curl "https://api.paygate.to/control/custom-sub-affiliate.php?address=0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb&callback=https%3A%2F%2Fexample.com%2Fcallback%3Forder_id%3D12348&affiliate=0x1234567890abcdef1234567890abcdef12345678&affiliate_fee=0.05&sub_affiliate=0xabcdef1234567890abcdef1234567890abcdef12&sub_affiliate_fee=0.03&merchant_fee=0.91"
+```
+
+### Example Response
+
+```json
+{
+  "address_in": "encrypted_ref_sub_xyz789",
+  "polygon_address_in": "0x7e12A197cB00D4747a1fe03395095ce2A5CC8031",
+  "callback_url": "https://example.com/callback?order_id=12348",
+  "ipn_token": "ipn_tok_sub_1234567890"
+}
+```
+
+## Important Notes
+
+<Note>
+  **Save the ipn_token**
+  
+  Store the `ipn_token` with your order record. You'll need it for support inquiries and manual status lookups.
+</Note>
+
+<Note>
+  **Callback URL uniqueness**
+  
+  Include a unique order ID or transaction ID in your callback URL query parameters. Reusing the same callback will return the same temporary wallet.
+</Note>
+
+## Next Steps
+
+After generating a wallet reference, proceed to the checkout flow:
+
+<Card title="Checkout Flow" icon="credit-card" href="/api/credit-card/checkout-flow">
+  Redirect customers to payment checkout using the encrypted wallet reference
+</Card>

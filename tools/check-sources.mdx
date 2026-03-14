@@ -1,0 +1,458 @@
+---
+title: Source Checks
+description: Verify PayGate sources and endpoints are reachable
+---
+
+The `check_paygate_sources.sh` script performs comprehensive health checks on all PayGate API endpoints, documentation sources, and related infrastructure.
+
+## Overview
+
+This tool validates:
+- PayGate marketing and documentation pages
+- API endpoint availability and response format
+- Postman collection accessibility
+- GitHub repository availability
+- Cryptocurrency catalog endpoints
+- Provider status APIs
+
+## Usage
+
+```bash
+bash check_paygate_sources.sh
+```
+
+No arguments required. The script performs a complete health check of all PayGate sources.
+
+## What It Checks
+
+### HTML Endpoints
+
+Verifies these pages return successful HTTP responses:
+
+<CardGroup cols={2}>
+  <Card title="Main Site" icon="home">
+    - Homepage: `paygate.to/`
+    - Instant Payment Gateway
+    - Payment Link page
+  </Card>
+  
+  <Card title="Documentation" icon="book">
+    - White Label API Guide
+    - Affiliate White Label
+    - Custom Domain Guide
+  </Card>
+  
+  <Card title="Crypto Pages" icon="bitcoin">
+    - Crypto Payment Gateway
+    - White Label Crypto Gateway
+    - Wallet Generator
+    - No-KYC Exchange
+  </Card>
+  
+  <Card title="GitHub" icon="github">
+    - Organization page
+    - White Label API repository
+    - Postman collections
+  </Card>
+</CardGroup>
+
+### JSON API Endpoints
+
+Validates API responses and checks structure:
+
+<Tabs>
+  <Tab title="Provider Status">
+    **Endpoint:** `https://api.paygate.to/control/provider-status`
+    
+    **Checks:**
+    - Returns array of providers
+    - Contains active/redirected/unstable counts
+    - JSON structure is valid
+    
+    **Expected format:**
+    ```json
+    {
+      "providers": [
+        {"name": "moonpay", "status": "active"},
+        {"name": "transak", "status": "redirected"}
+      ]
+    }
+    ```
+  </Tab>
+  
+  <Tab title="Crypto Info">
+    **Endpoints:**
+    - `https://api.paygate.to/crypto/info.php`
+    - `https://api.paygate.to/crypto/aff-info.php`
+    
+    **Checks:**
+    - Contains `btc` and `bep20` keys
+    - Returns valid cryptocurrency catalog
+    - Both base and affiliate catalogs accessible
+  </Tab>
+  
+  <Tab title="GitHub API">
+    **Endpoints:**
+    - `https://api.github.com/users/paygate-to/repos`
+    - `https://api.github.com/repos/paygate-to/white-label-api`
+    
+    **Checks:**
+    - Repository list is accessible
+    - White label repo metadata exists
+    - Last pushed timestamp is recent
+  </Tab>
+  
+  <Tab title="Postman Collections">
+    **Endpoints:**
+    - Credit Card: `2sA3Bj9aBi`
+    - Crypto: `2sAXjF8ujk`
+    
+    **Checks:**
+    - Collections are publicly accessible
+    - Contain valid request items
+    - JSON structure is valid
+  </Tab>
+</Tabs>
+
+### Text/Code Endpoints
+
+Verifies raw content contains expected patterns:
+
+**Worker Template:**
+- URL: `https://raw.githubusercontent.com/paygate-to/white-label-api/main/worker.js`
+- Pattern: `api.paygate.to`
+- Ensures upstream API endpoint is referenced
+
+## Example Output
+
+### Successful Check
+
+```bash
+$ bash check_paygate_sources.sh
+== PayGate source health check ==
+Timestamp: 2026-03-14T10:30:15Z
+PASS  code=200  title=PayGate.to - Instant Payment Gateway  url=https://paygate.to/
+PASS  code=200  title=Instant Payment Gateway Integration  url=https://paygate.to/instant-payment-gateway/
+PASS  code=200  title=Affiliate White Label Program  url=https://paygate.to/affiliate-white-label/
+PASS  code=200  title=White Label API Custom Domain Guide  url=https://paygate.to/white-label-api-custom-domain-guide/
+PASS  code=200  title=Payment Link Generator  url=https://paygate.to/payment-link/
+PASS  code=200  title=Crypto Payment Gateway No KYC  url=https://paygate.to/crypto-payment-gateway-no-kyc-instant-payouts/
+PASS  code=200  title=White Label Crypto Payment Gateway  url=https://paygate.to/white-label-crypto-payment-gateway/
+PASS  code=200  title=Crypto Payment Address Generator  url=https://paygate.to/crypto-payment-address-wallet-generator/
+PASS  code=200  title=No KYC Crypto Exchange  url=https://paygate.to/no-kyc-crypto-exchange-swap/
+PASS  code=200  url=https://documenter.getpostman.com/view/14826208/2sA3Bj9aBi
+PASS  code=200  url=https://documenter.getpostman.com/view/14826208/2sAXjF8ujk
+PASS  code=200  url=https://github.com/paygate-to
+PASS  code=200  url=https://github.com/paygate-to/white-label-api
+PASS  code=200  label=provider-status  providers=8 active=6 redirected=1 unstable=1  url=https://api.paygate.to/control/provider-status
+PASS  code=200  label=credit-card-postman-collection  items=12  url=https://documenter.gw.postman.com/api/collections/14826208/2sA3Bj9aBi?segregateAuth=true&versionTag=latest
+PASS  code=200  label=crypto-postman-collection  items=18  url=https://documenter.gw.postman.com/api/collections/14826208/2sAXjF8ujk?segregateAuth=true&versionTag=latest
+PASS  code=200  label=crypto-info  top_level_keys=25  url=https://api.paygate.to/crypto/info.php
+PASS  code=200  label=crypto-aff-info  top_level_keys=25  url=https://api.paygate.to/crypto/aff-info.php
+PASS  code=200  label=paygate-repos  repos=15  url=https://api.github.com/users/paygate-to/repos?per_page=100
+PASS  code=200  label=white-label-repo-meta  pushed_at=2026-02-28T14:22:10Z  url=https://api.github.com/repos/paygate-to/white-label-api
+PASS  code=200  label=white-label-worker  url=https://raw.githubusercontent.com/paygate-to/white-label-api/main/worker.js
+RESULT: PASS
+```
+
+### Failed Check
+
+```bash
+$ bash check_paygate_sources.sh
+== PayGate source health check ==
+Timestamp: 2026-03-14T10:35:42Z
+PASS  code=200  title=PayGate.to - Instant Payment Gateway  url=https://paygate.to/
+FAIL  code=404  url=https://paygate.to/instant-payment-gateway/
+FAIL  code=503  label=provider-status  url=https://api.paygate.to/control/provider-status
+PASS  code=200  label=crypto-info  top_level_keys=25  url=https://api.paygate.to/crypto/info.php
+...
+RESULT: FAILED (2 source check(s) failed)
+```
+
+## Exit Codes
+
+| Code | Status | Description |
+|------|--------|-------------|
+| 0 | Success | All checks passed |
+| 1 | Failure | One or more checks failed |
+| 2 | Error | Missing dependencies or invalid usage |
+
+## Dependencies
+
+Required tools:
+
+```bash
+# Check if dependencies are installed
+which curl jq rg sed
+
+# Install missing dependencies
+brew install curl jq ripgrep          # macOS
+sudo apt install curl jq ripgrep      # Ubuntu/Debian
+sudo dnf install curl jq ripgrep      # Fedora/RHEL
+```
+
+| Tool | Purpose |
+|------|----------|
+| **curl** | HTTP client for fetching URLs |
+| **jq** | JSON parsing and validation |
+| **rg** (ripgrep) | Pattern matching in content |
+| **sed** | Text stream processing |
+| **mktemp** | Temporary file creation |
+
+## Use Cases
+
+<Tabs>
+  <Tab title="Deployment Validation">
+    Run before deploying to ensure all PayGate services are operational:
+    
+    ```bash
+    #!/bin/bash
+    # deploy.sh
+    
+    echo "Checking PayGate source availability..."
+    if ! bash scripts/check_paygate_sources.sh; then
+      echo "ERROR: PayGate sources unavailable, aborting deployment"
+      exit 1
+    fi
+    
+    echo "Deploying application..."
+    # Your deployment commands here
+    ```
+  </Tab>
+  
+  <Tab title="Monitoring">
+    Schedule periodic checks to monitor PayGate availability:
+    
+    ```bash
+    # Cron job: Check every 30 minutes
+    */30 * * * * /path/to/check_paygate_sources.sh >> /var/log/paygate-health.log 2>&1
+    ```
+    
+    Or use with monitoring tools:
+    
+    ```bash
+    # Prometheus Node Exporter textfile collector
+    #!/bin/bash
+    OUTPUT_DIR=/var/lib/node_exporter/textfile_collector
+    
+    if bash check_paygate_sources.sh > /dev/null 2>&1; then
+      echo "paygate_sources_healthy 1" > "$OUTPUT_DIR/paygate.prom"
+    else
+      echo "paygate_sources_healthy 0" > "$OUTPUT_DIR/paygate.prom"
+    fi
+    ```
+  </Tab>
+  
+  <Tab title="CI/CD Integration">
+    Add to your CI pipeline:
+    
+    ```yaml
+    # .github/workflows/integration-test.yml
+    name: Integration Tests
+    
+    on: [push, pull_request]
+    
+    jobs:
+      check-sources:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: actions/checkout@v3
+          
+          - name: Install dependencies
+            run: |
+              sudo apt-get update
+              sudo apt-get install -y curl jq ripgrep
+          
+          - name: Check PayGate sources
+            run: bash scripts/check_paygate_sources.sh
+            continue-on-error: true
+    ```
+  </Tab>
+  
+  <Tab title="Network Diagnostics">
+    Test connectivity from your infrastructure:
+    
+    ```bash
+    # Run from production server
+    ssh production-server 'bash /path/to/check_paygate_sources.sh'
+    
+    # Test from specific network
+    docker run --rm -v $(pwd):/scripts ubuntu:latest bash -c "
+      apt-get update && apt-get install -y curl jq ripgrep &&
+      bash /scripts/check_paygate_sources.sh
+    "
+    ```
+  </Tab>
+</Tabs>
+
+## Interpreting Results
+
+### HTTP Status Codes
+
+| Code | Meaning | Action |
+|------|---------|--------|
+| 200 | Success | Endpoint is healthy |
+| 000 | Connection failed | Check network connectivity |
+| 4xx | Client error | Verify URL is correct |
+| 5xx | Server error | PayGate service may be down |
+
+### Provider Status Summary
+
+```
+providers=8 active=6 redirected=1 unstable=1
+```
+
+- **providers**: Total number of payment providers
+- **active**: Fully operational providers
+- **redirected**: Providers routing through alternative endpoints
+- **unstable**: Providers experiencing issues
+
+### Crypto Catalog Keys
+
+```
+top_level_keys=25
+```
+
+Indicates the number of supported cryptocurrency networks. A decrease may indicate service changes.
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="All checks failing with code=000">
+    **Cause:** Network connectivity issue
+    
+    **Solutions:**
+    ```bash
+    # Test basic connectivity
+    curl -I https://api.paygate.to/control/provider-status
+    
+    # Check DNS resolution
+    nslookup api.paygate.to
+    
+    # Test with verbose output
+    curl -v https://paygate.to/
+    
+    # Check firewall rules
+    sudo iptables -L -n | grep -i paygate
+    ```
+  </Accordion>
+  
+  <Accordion title="JSON validation failures">
+    **Cause:** Unexpected API response format
+    
+    **Solutions:**
+    ```bash
+    # Inspect actual response
+    curl -s https://api.paygate.to/control/provider-status | jq .
+    
+    # Check for error messages
+    curl -s https://api.paygate.to/crypto/info.php | head -20
+    
+    # Verify content type
+    curl -I https://api.paygate.to/control/provider-status
+    ```
+  </Accordion>
+  
+  <Accordion title="GitHub API rate limiting">
+    **Cause:** Too many requests to GitHub API
+    
+    **Solution:** Use authentication for higher rate limits:
+    
+    ```bash
+    # Set GitHub token
+    export GITHUB_TOKEN="your_personal_access_token"
+    
+    # Modify script to use token
+    curl -H "Authorization: token $GITHUB_TOKEN" \
+      https://api.github.com/repos/paygate-to/white-label-api
+    ```
+  </Accordion>
+  
+  <Accordion title="Missing dependencies">
+    **Error:** `ERROR: required command not found`
+    
+    **Solution:** Install missing tools:
+    
+    ```bash
+    # macOS
+    brew install curl jq ripgrep
+    
+    # Ubuntu/Debian
+    sudo apt-get update
+    sudo apt-get install curl jq ripgrep
+    
+    # Alpine Linux (Docker)
+    apk add curl jq ripgrep sed
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Advanced Usage
+
+### Filter Specific Checks
+
+Modify the script to run only specific checks:
+
+```bash
+#!/bin/bash
+# check-api-only.sh
+
+source scripts/check_paygate_sources.sh
+
+# Only check API endpoints
+check_json \
+  "provider-status" \
+  "https://api.paygate.to/control/provider-status" \
+  '.providers | type == "array" and length > 0' \
+  '"providers=\(.providers | length)"'
+
+check_json \
+  "crypto-info" \
+  "https://api.paygate.to/crypto/info.php" \
+  'has("btc") and has("bep20")' \
+  '"top_level_keys=" + ((keys | length) | tostring)'
+```
+
+### Custom Output Format
+
+Parse output for alerting:
+
+```bash
+#!/bin/bash
+# Send alert if checks fail
+
+OUTPUT=$(bash check_paygate_sources.sh 2>&1)
+RESULT=$?
+
+if [ $RESULT -ne 0 ]; then
+  # Send to Slack
+  curl -X POST -H 'Content-type: application/json' \
+    --data "{\"text\":\"PayGate source check failed:\\n\\`\\`\\`$OUTPUT\\`\\`\\`\"}" \
+    "$SLACK_WEBHOOK_URL"
+  
+  # Or send email
+  echo "$OUTPUT" | mail -s "PayGate Health Check Failed" ops@example.com
+fi
+```
+
+### Docker Integration
+
+```dockerfile
+FROM ubuntu:22.04
+
+RUN apt-get update && apt-get install -y \
+    curl \
+    jq \
+    ripgrep \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY scripts/check_paygate_sources.sh /usr/local/bin/
+
+CMD ["bash", "/usr/local/bin/check_paygate_sources.sh"]
+```
+
+```bash
+# Build and run
+docker build -t paygate-source-checker .
+docker run --rm paygate-source-checker
+```

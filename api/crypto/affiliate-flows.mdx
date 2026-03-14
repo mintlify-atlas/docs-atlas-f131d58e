@@ -1,0 +1,506 @@
+---
+title: "Affiliate Flows"
+description: "Crypto affiliate and commission payment models"
+---
+
+## Overview
+
+The crypto affiliate system enables automatic payment splitting between merchant and affiliate wallets. This is ideal for referral programs, platform commissions, revenue sharing, and white-label partnerships.
+
+**Key features:**
+- Automatic payment splitting on-chain
+- Default 0.5% affiliate commission
+- Custom split ratios up to 99%
+- Higher minimum amounts (to cover multi-wallet forwarding costs)
+- Same instant forwarding as standard crypto flow
+
+<Warning>
+  **Higher minimums:** Affiliate flows have minimum transaction amounts approximately 25.5% higher than the base crypto flow due to multi-wallet forwarding costs.
+</Warning>
+
+## Integration Models
+
+There are two affiliate integration patterns:
+
+1. **Default affiliate flow:** Fixed 0.5% commission to affiliate
+2. **Custom split flow:** Configurable merchant/affiliate split up to 99%
+
+## Default Affiliate Flow
+
+The default affiliate flow automatically sends 0.5% of each payment to the affiliate wallet.
+
+### Create Affiliate Wallet
+
+**Endpoint**
+
+```
+GET https://api.paygate.to/crypto/{ticker}/affiliate.php
+```
+
+### Path Parameters
+
+<ParamField path="ticker" type="string" required>
+  Cryptocurrency ticker (e.g., `btc`, `polygon/usdc`, `trc20/usdt`)
+</ParamField>
+
+### Query Parameters
+
+<ParamField query="address" type="string" required>
+  Merchant payout wallet address. Must match the selected network/ticker.
+</ParamField>
+
+<ParamField query="callback" type="string" required>
+  URL-encoded callback URL. Must include at least one unique query parameter.
+</ParamField>
+
+<ParamField query="affiliate" type="string" required>
+  Affiliate payout wallet address. Must be different from the merchant address and match the selected network/ticker.
+</ParamField>
+
+<ParamField query="pending" type="string" default="0">
+  Set to `1` to receive callbacks for unconfirmed transactions.
+</ParamField>
+
+<ParamField query="confirmations" type="string" default="1">
+  Minimum number of blockchain confirmations required before final callback.
+</ParamField>
+
+### Response
+
+<ResponseField name="address_in" type="string" required>
+  Temporary receiving address for the payment
+</ResponseField>
+
+<ResponseField name="callback_url" type="string" required>
+  Your original callback URL (decoded)
+</ResponseField>
+
+<ResponseField name="ipn_token" type="string" required>
+  Support and reconciliation token
+</ResponseField>
+
+### Example Request
+
+```bash
+curl "https://api.paygate.to/crypto/polygon/usdc/affiliate.php?address=0x4D7a0Ac80Fd4D3D136220dde9cca3F87EbDcdf15&affiliate=0x8f3Cf7ad23Cd3CaDbD9735AFf958023239c6A063&callback=https%3A%2F%2Fmerchant.example.com%2Fcallback%3Forder_id%3D12345"
+```
+
+### Example Response
+
+```json
+{
+  "address_in": "0x1a2b3c4d5e6f7890abcdef1234567890abcdef12",
+  "callback_url": "https://merchant.example.com/callback?order_id=12345",
+  "ipn_token": "ipn_aff_abc123xyz789"
+}
+```
+
+### Fee Calculation Example
+
+For a 100 USDC payment with the default 0.5% affiliate commission:
+
+```
+Total payment: 100 USDC
+Platform fee (1.5%): 1.50 USDC
+Affiliate commission (0.5%): 0.50 USDC
+Merchant receives: 98.00 USDC
+Affiliate receives: 0.50 USDC
+```
+
+## Custom Affiliate Split
+
+The custom affiliate flow allows you to configure any split ratio between merchant and affiliate, up to 99% in either direction.
+
+### Create Custom Affiliate Wallet
+
+**Endpoint**
+
+```
+GET https://api.paygate.to/crypto/{ticker}/custom-affiliate.php
+```
+
+### Path Parameters
+
+<ParamField path="ticker" type="string" required>
+  Cryptocurrency ticker
+</ParamField>
+
+### Query Parameters
+
+<ParamField query="address" type="string" required>
+  Merchant payout wallet address
+</ParamField>
+
+<ParamField query="callback" type="string" required>
+  URL-encoded callback URL
+</ParamField>
+
+<ParamField query="affiliate" type="string" required>
+  Affiliate payout wallet address (must differ from merchant address)
+</ParamField>
+
+<ParamField query="affiliate_fee" type="string" required>
+  Affiliate's share as a decimal (e.g., `0.30` for 30%)
+</ParamField>
+
+<ParamField query="merchant_fee" type="string" required>
+  Merchant's share as a decimal (e.g., `0.69` for 69%)
+</ParamField>
+
+<ParamField query="pending" type="string" default="0">
+  Set to `1` to receive callbacks for unconfirmed transactions
+</ParamField>
+
+<ParamField query="confirmations" type="string" default="1">
+  Minimum blockchain confirmations required
+</ParamField>
+
+<Note>
+  **Fee constraint:** `affiliate_fee + merchant_fee` must equal `0.99` (the 1% remaining covers platform fees and blockchain costs)
+</Note>
+
+### Response
+
+<ResponseField name="address_in" type="string" required>
+  Temporary receiving address for the payment
+</ResponseField>
+
+<ResponseField name="callback_url" type="string" required>
+  Your original callback URL (decoded)
+</ResponseField>
+
+<ResponseField name="ipn_token" type="string" required>
+  Support and reconciliation token
+</ResponseField>
+
+### Example Request: 70/30 Split
+
+```bash
+curl "https://api.paygate.to/crypto/trc20/usdt/custom-affiliate.php?address=TXkAFu57udvWQpHvPmSAWS2tGvgYqbTYaz&affiliate=TYsH4tpXCP3Cn7d4XSbfQVH4J5xE9PjR2S&merchant_fee=0.69&affiliate_fee=0.30&callback=https%3A%2F%2Fmerchant.example.com%2Fcallback%3Forder_id%3D67890"
+```
+
+### Example Response
+
+```json
+{
+  "address_in": "TAbcDef123GhiJkl456MnoPqr789StUvWx",
+  "callback_url": "https://merchant.example.com/callback?order_id=67890",
+  "ipn_token": "ipn_custom_def456uvw123"
+}
+```
+
+### Custom Split Examples
+
+**Platform takes 20%, affiliate takes 80%:**
+```
+merchant_fee=0.19&affiliate_fee=0.80
+```
+
+**Equal 50/50 split:**
+```
+merchant_fee=0.495&affiliate_fee=0.495
+```
+
+**Merchant takes 90%, affiliate takes 9%:**
+```
+merchant_fee=0.89&affiliate_fee=0.10
+```
+
+## Affiliate Fee Estimates
+
+Affiliate flows involve multiple wallet payouts, which increases blockchain fees. Use the affiliate-specific fee endpoint for accurate estimates.
+
+### Endpoint
+
+```
+GET https://api.paygate.to/crypto/{ticker}/aff-fees.php
+```
+
+### Path Parameters
+
+<ParamField path="ticker" type="string" required>
+  Cryptocurrency ticker
+</ParamField>
+
+### Response
+
+<ResponseField name="status" type="string" required>
+  Request status
+</ResponseField>
+
+<ResponseField name="estimated_cost" type="string" required>
+  Fee expressed in the main network currency
+</ResponseField>
+
+<ResponseField name="estimated_cost_currency" type="object" required>
+  Fiat equivalents of the estimated fee
+</ResponseField>
+
+### Example Request
+
+```bash
+curl "https://api.paygate.to/crypto/trc20/usdt/aff-fees.php"
+```
+
+### Example Response
+
+```json
+{
+  "status": "success",
+  "estimated_cost": "2.5",
+  "estimated_cost_currency": {
+    "USD": "0.45",
+    "EUR": "0.41",
+    "GBP": "0.35"
+  }
+}
+```
+
+## Affiliate Minimum Amounts
+
+Affiliate flows have higher minimum transaction amounts than the base crypto flow due to multi-wallet forwarding costs.
+
+**Official multiplier:** Affiliate minimums are calculated as base minimum × 1.255
+
+### Single Ticker Minimum
+
+**Endpoint**
+
+```
+GET https://api.paygate.to/crypto/{ticker}/aff-info.php
+```
+
+### Path Parameters
+
+<ParamField path="ticker" type="string" required>
+  Cryptocurrency ticker
+</ParamField>
+
+### Response
+
+<ResponseField name="coin" type="string" required>
+  Full coin name
+</ResponseField>
+
+<ResponseField name="minimum" type="string" required>
+  Minimum transaction amount for affiliate flows (already adjusted by 1.255x)
+</ResponseField>
+
+<ResponseField name="prices" type="object" required>
+  Current fiat exchange rates
+</ResponseField>
+
+### Example Request
+
+```bash
+curl "https://api.paygate.to/crypto/polygon/usdc/aff-info.php"
+```
+
+### Example Response
+
+```json
+{
+  "coin": "Polygon USD Coin",
+  "minimum": "0.835",
+  "prices": {
+    "USD": "1.00",
+    "EUR": "0.92",
+    "GBP": "0.79"
+  }
+}
+```
+
+### Full Affiliate Catalog
+
+**Endpoint**
+
+```
+GET https://api.paygate.to/crypto/aff-info.php
+```
+
+Returns the complete catalog of supported cryptocurrencies with affiliate minimums.
+
+### Example Request
+
+```bash
+curl "https://api.paygate.to/crypto/aff-info.php"
+```
+
+### Example Response (truncated)
+
+```json
+{
+  "Bitcoin": {
+    "btc": {
+      "coin": "Bitcoin",
+      "logo": "https://api.paygate.to/img/coins/btc.png",
+      "ticker": "btc",
+      "minimum_transaction_coin": "0.00013353"
+    }
+  },
+  "Polygon": {
+    "polygon/usdc": {
+      "coin": "Polygon USD Coin",
+      "logo": "https://api.paygate.to/img/coins/usdc.png",
+      "ticker": "polygon/usdc",
+      "minimum_transaction_coin": "0.835"
+    },
+    "polygon/usdt": {
+      "coin": "Polygon Tether",
+      "logo": "https://api.paygate.to/img/coins/usdt.png",
+      "ticker": "polygon/usdt",
+      "minimum_transaction_coin": "0.835"
+    }
+  },
+  "Solana": {
+    "sol/usdc": {
+      "coin": "Solana USD Coin",
+      "logo": "https://api.paygate.to/img/coins/usdc.png",
+      "ticker": "sol/usdc",
+      "minimum_transaction_coin": "1.669"
+    }
+  }
+}
+```
+
+## Complete Affiliate Integration Example
+
+Here's a complete example showing how to implement a 70/30 custom affiliate split:
+
+```javascript
+// 1. Check affiliate minimum
+const infoResponse = await fetch(
+  'https://api.paygate.to/crypto/polygon/usdc/aff-info.php'
+);
+const info = await infoResponse.json();
+console.log(`Affiliate minimum: ${info.minimum} USDC`);
+
+// 2. Convert USD to USDC
+const fiatAmount = 100; // $100 USD
+const convertResponse = await fetch(
+  `https://api.paygate.to/crypto/polygon/usdc/convert.php?from=USD&value=${fiatAmount}`
+);
+const conversion = await convertResponse.json();
+const cryptoAmount = conversion.value_coin;
+
+// 3. Verify amount meets affiliate minimum
+if (parseFloat(cryptoAmount) < parseFloat(info.minimum)) {
+  throw new Error(
+    `Amount ${cryptoAmount} below affiliate minimum ${info.minimum}`
+  );
+}
+
+// 4. Create custom affiliate wallet with 70/30 split
+const merchantWallet = '0x4D7a0Ac80Fd4D3D136220dde9cca3F87EbDcdf15';
+const affiliateWallet = '0x8f3Cf7ad23Cd3CaDbD9735AFf958023239c6A063';
+const orderId = '12345';
+const callbackUrl = encodeURIComponent(
+  `https://merchant.example.com/callback?order_id=${orderId}`
+);
+
+const walletResponse = await fetch(
+  `https://api.paygate.to/crypto/polygon/usdc/custom-affiliate.php?` +
+  `address=${merchantWallet}&` +
+  `affiliate=${affiliateWallet}&` +
+  `merchant_fee=0.69&` +
+  `affiliate_fee=0.30&` +
+  `callback=${callbackUrl}&` +
+  `confirmations=128`
+);
+const wallet = await walletResponse.json();
+
+// 5. Display payment info
+console.log('Payment Address:', wallet.address_in);
+console.log('Amount:', cryptoAmount, 'USDC');
+console.log('Merchant receives:', (cryptoAmount * 0.69).toFixed(2), 'USDC');
+console.log('Affiliate receives:', (cryptoAmount * 0.30).toFixed(2), 'USDC');
+console.log('IPN Token:', wallet.ipn_token);
+
+// 6. Handle callback
+// The callback will include both merchant and affiliate payouts
+```
+
+## Callback Handling
+
+Affiliate callbacks include the same parameters as standard crypto callbacks. The `value_forwarded_coin` field contains the total amount forwarded to both wallets.
+
+```javascript
+app.get('/callback', (req, res) => {
+  const {
+    value_coin,
+    coin,
+    txid_in,
+    txid_out,
+    value_forwarded_coin,
+    pending,
+    order_id
+  } = req.query;
+
+  if (pending === '1') {
+    updateOrderStatus(order_id, 'pending');
+    return res.send('ok');
+  }
+
+  // Payment confirmed and split between merchant and affiliate
+  console.log('Total payment:', value_coin);
+  console.log('Total forwarded:', value_forwarded_coin);
+  console.log('Transaction:', txid_in);
+  console.log('Payout transaction:', txid_out);
+
+  updateOrderStatus(order_id, 'completed');
+  creditMerchantAndAffiliate(order_id, value_forwarded_coin);
+
+  res.send('ok');
+});
+```
+
+## Important Notes
+
+<Warning>
+  **Different wallets required:** The merchant and affiliate wallet addresses must be different. Using the same address for both will result in an error.
+</Warning>
+
+<Warning>
+  **Network matching:** Both merchant and affiliate wallet addresses must match the selected network/ticker. You cannot mix different network addresses in a single payment.
+</Warning>
+
+<Warning>
+  **Higher minimums:** Always use the affiliate minimum endpoints (`aff-info.php`) when validating payment amounts. Standard minimums do not apply to affiliate flows.
+</Warning>
+
+<Note>
+  **Fee constraint:** For custom affiliate splits, `merchant_fee + affiliate_fee` must equal exactly `0.99`. The remaining 1% covers platform fees and blockchain costs.
+</Note>
+
+## Supported Networks
+
+Affiliate flows support the same cryptocurrencies as the standard crypto flow:
+
+**Layer-1 coins:**
+- Bitcoin (btc)
+- Ethereum (eth)
+- Litecoin (ltc)
+- Dogecoin (doge)
+- Bitcoin Cash (bitcoincash)
+- Solana (sol)
+
+**Layer-2 tokens:**
+- ERC-20 (erc20/usdc, erc20/usdt)
+- BEP-20 (bep20/usdc, bep20/usdt)
+- Polygon (polygon/usdc, polygon/usdt)
+- TRC-20 (trc20/usdt, trc20/usdc)
+- Solana SPL (sol/usdc)
+- Arbitrum, Base, Optimism, Avalanche C-Chain, and more
+
+See [Supported Coins](/api/crypto/supported-coins) for the complete catalog.
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Self-Hosted Flow" icon="code" href="/api/crypto/self-hosted-flow">
+    Learn standard crypto integration
+  </Card>
+  <Card title="Supported Coins" icon="coins" href="/api/crypto/supported-coins">
+    View affiliate minimums catalog
+  </Card>
+</CardGroup>

@@ -1,0 +1,125 @@
+---
+title: 'White-Label Overview'
+description: 'Deploy custom-branded payment gateways with your own domain'
+---
+
+## Introduction
+
+The PayGate white-label solution allows you to deploy a fully branded crypto payment gateway under your own domain. Your customers interact with your brand while PayGate handles the payment infrastructure.
+
+## Architecture
+
+The white-label model uses Cloudflare Workers as a transparent proxy layer:
+
+1. **DNS Configuration** - Your branded domain runs on Cloudflare DNS
+2. **Proxied Records** - Create proxied DNS records for API and checkout hosts
+3. **Worker Proxy** - Deploy a Worker that rewrites requests to PayGate upstream
+4. **Optional Injection** - Inject affiliate/sub-affiliate parameters inside the Worker
+
+<CardGroup cols={2}>
+  <Card title="Cloudflare Workers" icon="cloud" href="/whitelabel/cloudflare-workers">
+    Worker architecture and routing patterns
+  </Card>
+  <Card title="Worker Variants" icon="code-branch" href="/whitelabel/worker-variants">
+    Official template variants and selection guide
+  </Card>
+  <Card title="Affiliate Injection" icon="wallet" href="/whitelabel/affiliate-injection">
+    Hide affiliate wallets in worker code
+  </Card>
+  <Card title="Deployment Guide" icon="rocket" href="/whitelabel/deployment">
+    Deploy workers to Cloudflare
+  </Card>
+</CardGroup>
+
+## Use Cases
+
+### Branded Payment Gateway
+Run `checkout.yourbrand.com` and `api.yourbrand.com` while using PayGate infrastructure.
+
+### Hidden Affiliate Model
+Earn affiliate commissions without exposing wallet addresses to merchants or end users.
+
+### Sub-Affiliate Distribution
+Provide white-labeled payment gateways to your own resellers with automated commission splits.
+
+### Custom Commission Splits
+Define explicit merchant/affiliate fee splits with full transparency.
+
+## Domain Conventions
+
+- **Card Hosted Mode**: Uses `checkout.example.com` for the checkout interface
+- **Crypto Hosted Mode**: Uses `api.example.com` for direct API integration
+- **API Endpoint**: Uses `api.example.com` for wallet generation and callbacks
+
+Do not collapse these into one rule - verify which hosted flow you're implementing.
+
+## Requirements
+
+### DNS Requirements
+- Domain must be on Cloudflare DNS
+- Proxied (orange cloud) DNS records for branded hosts
+- SSL/TLS encryption mode set to Full or Full (strict)
+
+### Cloudflare Requirements
+- Active Cloudflare account
+- Workers subscription (free tier supported)
+- Domain added to Cloudflare
+
+### Technical Requirements
+- Source control for worker code
+- Wrangler CLI for deployment (recommended)
+- Static audit validation before deployment
+
+## Safety Rules
+
+All official worker templates must:
+
+- Preserve request method and body
+- Forward `PGTO-IPCountry` header from `request.cf?.country`
+- Keep `redirect: 'manual'` in upstream fetch requests
+- Pass `3xx` responses through untouched
+- Handle `4xx` by redirecting to your own error/support page
+- Never replace the upstream host in standard templates
+
+## Standard Upstream
+
+For upstream-facing templates, the Worker must use:
+
+```javascript
+const targetUrl = 'https://api.paygate.to';
+```
+
+<Warning>
+Do not change this URL in standard or affiliate worker templates. Only sub-affiliate workers point to a different upstream.
+</Warning>
+
+## Fee Constraints
+
+All fee splits must sum to exactly `0.99`:
+
+**Two-way split:**
+```
+affiliate_fee + merchant_fee = 0.99
+```
+
+**Three-way split:**
+```
+affiliate_fee + sub_affiliate_fee + merchant_fee = 0.99
+```
+
+## Next Steps
+
+<Steps>
+  <Step title="Understand Workers">
+    Read the [Cloudflare Workers](/whitelabel/cloudflare-workers) architecture guide
+  </Step>
+  <Step title="Choose Variant">
+    Select the appropriate [Worker Variant](/whitelabel/worker-variants) for your use case
+  </Step>
+  <Step title="Configure Injection">
+    Set up [Affiliate Injection](/whitelabel/affiliate-injection) if needed
+  </Step>
+  <Step title="Deploy">
+    Follow the [Deployment Guide](/whitelabel/deployment) to go live
+  </Step>
+</Steps>

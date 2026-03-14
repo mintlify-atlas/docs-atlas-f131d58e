@@ -1,0 +1,601 @@
+---
+title: "Operations Runbook"
+description: "Production deployment, monitoring, and incident response procedures for PayGate integrations"
+---
+
+<Info>
+  Last verified: 2026-03-14. Use this runbook for production hardening, incident response, and rollback procedures.
+</Info>
+
+## Go-Live Gate
+
+<Warning>
+  Do not release a PayGate change until **all** criteria are verified:
+</Warning>
+
+<Steps>
+  <Step title="Source Health Checks">
+    Run both validation scripts successfully:
+    
+    ```bash
+    bash scripts/check_paygate_sources.sh
+    bash scripts/paygate_preflight.sh
+    ```
+  </Step>
+  
+  <Step title="Request Construction Validation">
+    Validate request construction locally for your chosen surface using the appropriate validation script.
+  </Step>
+  
+  <Step title="Callback Idempotency">
+    Verify that callback handling is:
+    - Idempotent (duplicate callbacks don't cause duplicate fulfillment)
+    - Persisting all reconciliation fields
+    - Updating order state exactly once per `ipn_token`
+  </Step>
+  
+  <Step title="Worker Audit (if applicable)">
+    For white-label deployments, static audit must pass:
+    
+    ```bash
+    bash scripts/audit_worker_config.sh /path/to/worker.js
+    ```
+  </Step>
+  
+  <Step title="End-to-End Payment Verification">
+    Complete one real low-value payment that proves:
+    - Wallet allocation works
+    - Checkout flow completes
+    - Callback received and processed
+    - Payout confirmed on-chain
+    - Affiliate split correct (if enabled)
+  </Step>
+</Steps>
+
+## Data To Persist
+
+<Tabs>
+  <Tab title="Card Flow">
+    Store these fields for every card transaction:
+    
+    | Field | Purpose | Example |
+    | --- | --- | --- |
+    | `order_id` / `invoice_id` | Your internal identifier from callback URL | `ORD-12345` |
+    | `ipn_token` | Deduplication and reconciliation | `abc123def456` |
+    | `address_in` | Merchant payout wallet | `0xF977...aceC` |
+    | `polygon_address_in` | Polygon-specific wallet (if available) | `0xF977...aceC` |
+    | `txid_in` | Customer payment transaction | `0x1234...5678` |
+    | `txid_out` | Merchant payout transaction | `0x8765...4321` |
+    | `provider` | Payment provider used | `moonpay` |
+    | `amount` | Payment amount | `19.99` |
+    | `currency` | Payment currency | `USD` |
+    
+    <Note>
+      These fields enable reconciliation, dispute resolution, and commission tracking.
+    </Note>
+  </Tab>
+  
+  <Tab title="Crypto Flow">
+    Store these fields for every crypto transaction:
+    
+    | Field | Purpose | Example |
+    | --- | --- | --- |
+    | `order_id` / `invoice_id` | Your internal identifier from callback URL | `INV-67890` |
+    | `ipn_token` | Deduplication and reconciliation | `xyz789abc123` |
+    | `address_in` | Merchant payout wallet | `0xF977...aceC` |
+    | `coin` | Cryptocurrency/token identifier | `polygon/usdc` |
+    | `txid_in` | Customer payment transaction | `0xabcd...ef01` |
+    | `txid_out` | Forwarding transaction | `0x0123...cdef` |
+    | `value_coin` | Amount received | `50.5` |
+    | `value_forwarded_coin` | Amount forwarded (minus network fees) | `50.3` |
+    | `pending` | Whether transaction is pending | `0` or `1` |
+    | `ticker` / `network` | Specific ticker and network | `polygon/usdc` |
+    
+    <Warning>
+      If using pending callbacks, track state transitions from `pending=1` to `pending=0`.
+    </Warning>
+  </Tab>
+</Tabs>
+
+## Monitoring Signals
+
+Track these metrics for operational visibility:
+
+<CardGroup cols={2}>
+  <Card title="Volume Metrics" icon="chart-line">
+    - Checkout initiation count
+    - Callback receipt count
+    - Successful payment count
+    - Failed payment count
+  </Card>
+  <Card title="Latency Metrics" icon="clock">
+    - Callback-to-paid latency
+    - Payout confirmation latency
+    - Checkout page load time
+  </Card>
+  <Card title="Error Metrics" icon="triangle-exclamation">
+    - Callback failure rate
+    - Provider-level card failures
+    - Ticker/network crypto failures
+  </Card>
+  <Card title="Reconciliation Metrics" icon="scale-balanced">
+    - Wallet activity vs. order state mismatches
+    - Missing callbacks
+    - Duplicate callback attempts
+  </Card>
+</CardGroup>
+
+### Detailed Metric Definitions
+
+<Accordion title="Checkout Initiation Count">
+  Track each wallet generation or checkout URL creation. This is your top-of-funnel metric.
+</Accordion>
+
+<Accordion title="Callback Receipt Count">
+  Count every callback received from PayGate. Compare against checkout initiations for conversion rate.
+</Accordion>
+
+<Accordion title="Callback-to-Paid Latency">
+  Time from checkout initiation to callback receipt. Target: < 2 minutes for crypto, < 5 minutes for card.
+</Accordion>
+
+<Accordion title="Payout Confirmation Latency">
+  Time from callback receipt to on-chain payout confirmation. Varies by network congestion.
+</Accordion>
+
+<Accordion title="Callback Failure Rate">
+  Percentage of callbacks that fail to process. Should be < 1% in normal operation.
+</Accordion>
+
+<Accordion title="Provider-Level Card Failures">
+  Track failures by `provider` parameter. High failures for specific provider indicates provider outage.
+</Accordion>
+
+<Accordion title="Ticker/Network Crypto Failures">
+  Track failures by `coin` or requested ticker. High failures indicate network issues or minimum amount violations.
+</Accordion>
+
+<Accordion title="Wallet Activity Mismatch">
+  On-chain payments that don't match local order state. Indicates callback delivery or processing issues.
+</Accordion>
+
+## Recommended Alert Conditions
+
+<Warning>
+  Configure alerts for these critical conditions:
+</Warning>
+
+| Condition | Threshold | Window | Severity |
+| --- | --- | --- | --- |
+| Callback failure rate | > 2% | 5 minutes | Critical |
+| Paid-on-chain but unpaid-in-app mismatch | > 1% | 15 minutes | Critical |
+| Sudden provider failure spike | > 50% for single provider | 5 minutes | High |
+| Sudden ticker failure spike | > 50% for single ticker | 5 minutes | High |
+| Branded domain failures after deploy | > 10% | 2 minutes | Critical |
+| Callback latency | > 10 minutes (p95) | 10 minutes | Medium |
+| Zero callbacks received | No callbacks | 15 minutes | Critical |
+
+## Incident Playbooks
+
+<Tabs>
+  <Tab title="Callback Outage">
+    ### Symptoms
+    - Callbacks not arriving
+    - Orders stuck in pending state
+    - Customers reporting payment made but order not fulfilled
+    
+    ### Investigation Steps
+    
+    <Steps>
+      <Step title="Check Endpoint Reachability">
+        Verify callback URL is publicly accessible:
+        
+        ```bash
+        curl -I https://your-domain.com/callback
+        ```
+        
+        Should return 2xx or 3xx status, not timeout or 5xx.
+      </Step>
+      
+      <Step title="Verify TLS Configuration">
+        Ensure TLS certificate is valid and not expired:
+        
+        ```bash
+        curl -v https://your-domain.com/callback 2>&1 | grep -i tls
+        ```
+      </Step>
+      
+      <Step title="Check WAF/Firewall Rules">
+        - Review WAF logs for blocked requests from PayGate IPs
+        - Check firewall rules blocking POST requests
+        - Verify rate limiting isn't triggering
+      </Step>
+      
+      <Step title="Verify Handler Performance">
+        Check that callback handler responds quickly (< 1 second):
+        - Review application logs for slow queries
+        - Check database connection pool exhaustion
+        - Monitor CPU/memory usage during callback processing
+      </Step>
+      
+      <Step title="Crypto Pending Callbacks (if applicable)">
+        For crypto pending callbacks, confirm handler returns plain text `ok`:
+        
+        ```bash
+        curl -X POST https://your-domain.com/callback \
+          -d "ipn_token=test" \
+          -d "pending=1"
+        # Should return: ok
+        ```
+      </Step>
+      
+      <Step title="Reconcile Missing Orders">
+        Query on-chain data using persisted `ipn_token` to manually reconcile orders:
+        - Check blockchain explorers for `txid_in` and `txid_out`
+        - Update order state manually if payment confirmed
+        - Document reconciliation actions
+      </Step>
+    </Steps>
+  </Tab>
+  
+  <Tab title="Card Provider Outage">
+    ### Symptoms
+    - High failure rate for specific provider
+    - Customers report checkout errors
+    - Provider-specific error messages
+    
+    ### Investigation Steps
+    
+    <Steps>
+      <Step title="Check Provider Status">
+        Pull fresh provider status from PayGate:
+        
+        ```bash
+        curl https://api.paygate.to/v1/provider-status
+        ```
+        
+        Look for disabled or degraded providers.
+      </Step>
+      
+      <Step title="Remove Unstable Providers">
+        If manually selecting providers, exclude failing ones from selection logic.
+      </Step>
+      
+      <Step title="Switch to Hosted Multi-Provider Mode">
+        If direct provider selection is problematic, prefer hosted multi-provider mode:
+        - Automatic provider failover
+        - PayGate handles provider selection
+        - Reduces maintenance burden
+      </Step>
+      
+      <Step title="Monitor Recovery">
+        Continue monitoring provider status and re-enable when stable.
+      </Step>
+    </Steps>
+  </Tab>
+  
+  <Tab title="Crypto Minimum / Stuck Funds">
+    ### Symptoms
+    - Customer sent payment but no callback received
+    - Small-value crypto payments not forwarding
+    - Customer reports "stuck" transaction
+    
+    ### Investigation Steps
+    
+    <Steps>
+      <Step title="Verify Original Minimum">
+        Check minimum amount at time of wallet generation:
+        
+        ```bash
+        curl https://api.paygate.to/info.php?ticker=polygon/usdc
+        # or for affiliate mode:
+        curl https://api.paygate.to/aff-info.php?ticker=polygon/usdc
+        ```
+      </Step>
+      
+      <Step title="Check Customer Payment Amount">
+        Verify on-chain that customer sent sub-minimum value:
+        - Look up `address_in` on blockchain explorer
+        - Compare received amount to minimum
+      </Step>
+      
+      <Step title="Check Network Compatibility">
+        For non-EVM/non-TRC20 chains:
+        - Verify wrong-network forwarding was never promised
+        - Check if customer sent on wrong network
+      </Step>
+      
+      <Step title="Escalate if Legitimate Issue">
+        If payment was above minimum and on correct network, escalate to PayGate support with full reconciliation packet.
+      </Step>
+    </Steps>
+    
+    <Warning>
+      Sub-minimum payments cannot be automatically forwarded. Always display minimums to customers before payment.
+    </Warning>
+  </Tab>
+  
+  <Tab title="White-Label Routing Failure">
+    ### Symptoms
+    - Branded domain requests failing
+    - 404 or 502 errors on custom domain
+    - Requests timing out
+    
+    ### Investigation Steps
+    
+    <Steps>
+      <Step title="Verify DNS Configuration">
+        Confirm DNS record points to Cloudflare and proxy is enabled:
+        
+        ```bash
+        dig api.yourbrand.com
+        # Should show Cloudflare IPs (104.x.x.x range)
+        ```
+      </Step>
+      
+      <Step title="Check Worker Route">
+        In Cloudflare dashboard:
+        - Verify Worker route wildcard covers branded host
+        - Example: `api.yourbrand.com/*` → `paygate-proxy` worker
+      </Step>
+      
+      <Step title="Verify Worker Upstream">
+        Check deployed worker still points to correct upstream:
+        
+        ```javascript
+        const upstreamHost = 'api.paygate.to'; // Should be present
+        ```
+      </Step>
+      
+      <Step title="Compare Worker Revisions">
+        In Cloudflare dashboard:
+        - View deployment history
+        - Compare current revision to last known-good
+        - Roll back if recent deploy introduced issue
+      </Step>
+      
+      <Step title="Test Direct Upstream">
+        Verify upstream PayGate API is responding:
+        
+        ```bash
+        curl https://api.paygate.to/v1/wallet -d "address=0xF977..."
+        ```
+        
+        If upstream fails, issue is not in your worker.
+      </Step>
+    </Steps>
+  </Tab>
+  
+  <Tab title="Commission Routing Regression">
+    ### Symptoms
+    - Affiliate commission not arriving
+    - Incorrect commission split amounts
+    - Commission going to wrong wallet
+    
+    ### Investigation Steps
+    
+    <Steps>
+      <Step title="Re-run Fee Validation">
+        Validate fee equations with current configuration:
+        
+        ```bash
+        python3 scripts/validate_fee_equations.py \
+          --merchant-wallet 0xMERCHANT \
+          --affiliate-wallet 0xAFFILIATE \
+          --commission-pct 2.5
+        ```
+      </Step>
+      
+      <Step title="Verify Wallet Distinctness">
+        Confirm merchant and affiliate wallets are different:
+        - Same wallet for both = no commission split
+        - Check for copy/paste errors
+      </Step>
+      
+      <Step title="Compare Worker Logic">
+        Review deployed worker against selected template:
+        - Verify affiliate wallet injection logic
+        - Check commission percentage calculation
+        - Confirm URL parameter construction
+      </Step>
+      
+      <Step title="Test Increased Commission Mode">
+        For increased-commission presets:
+        - Confirm opaque upstream path still functional
+        - Test with validation script
+        - Check that upstream API supports increased commission
+      </Step>
+    </Steps>
+  </Tab>
+</Tabs>
+
+## Rollback Strategy
+
+<Warning>
+  Prepare **both** rollback paths before launch. Test rollback procedure in staging.
+</Warning>
+
+<Tabs>
+  <Tab title="Configuration Rollback">
+    Revert to official PayGate infrastructure:
+    
+    <Steps>
+      <Step title="Switch to Official Hostnames">
+        Update configuration to use official endpoints:
+        
+        ```bash
+        # Card API
+        API_HOST=api.paygate.to
+        CHECKOUT_HOST=checkout.paygate.to
+        
+        # Crypto API  
+        API_HOST=api.paygate.to
+        ```
+      </Step>
+      
+      <Step title="Disable Branded Domain Routes">
+        In Cloudflare dashboard:
+        - Disable or delete Worker routes for branded domains
+        - Or deploy no-op worker that returns 503
+      </Step>
+      
+      <Step title="Remove Affiliate Injection">
+        If affiliate logic is suspected fault:
+        - Remove affiliate wallet from configuration
+        - Test without commission splitting
+        - Re-enable after root cause identified
+      </Step>
+      
+      <Step title="Verify Rollback Success">
+        Test all critical paths:
+        - Wallet generation works
+        - Checkout flow completes
+        - Callback processing succeeds
+        - Payout routing correct
+      </Step>
+    </Steps>
+  </Tab>
+  
+  <Tab title="Code Rollback">
+    Revert application code to previous version:
+    
+    <Steps>
+      <Step title="Redeploy Backend">
+        Roll back to previous working backend revision:
+        
+        ```bash
+        git checkout <previous-commit-hash>
+        # Deploy using your standard process
+        ```
+      </Step>
+      
+      <Step title="Redeploy Worker">
+        Roll back Cloudflare Worker to previous revision:
+        
+        ```bash
+        # Using Wrangler CLI
+        wrangler rollback --message "Incident response rollback"
+        ```
+        
+        Or manually in Cloudflare dashboard:
+        - View deployment history
+        - Select previous revision
+        - Click "Deploy"
+      </Step>
+      
+      <Step title="Restore Plugin/Module">
+        If plugin code changed:
+        - Redeploy previous plugin build
+        - Clear plugin caches
+        - Test plugin functionality
+      </Step>
+      
+      <Step title="Verify Rollback Completeness">
+        Rollback is not complete until:
+        - ✅ Wallet generation works
+        - ✅ Callback flow works
+        - ✅ Payout routing correct
+        - ✅ Commission splits correct (if applicable)
+      </Step>
+    </Steps>
+  </Tab>
+</Tabs>
+
+## Support Escalation Packet
+
+When escalating issues to PayGate support, provide this information:
+
+<CodeGroup>
+```json Escalation Template
+{
+  "ipn_token": "abc123def456",
+  "callback_url": "https://merchant.example.com/callback?order_id=123&secret=[REDACTED]",
+  "txid_in": "0x1234567890abcdef...",
+  "txid_out": "0xfedcba0987654321...",
+  "address_in": "0xF977814e90dA44bFA03b6295A0616a897441aceC",
+  "amount": "19.99",
+  "currency": "USD",
+  "provider": "moonpay",
+  "timestamp": "2026-03-14T15:30:00Z",
+  "worker_revision": "a1b2c3d4",
+  "error_description": "Callback received but payout not confirmed after 2 hours"
+}
+```
+
+```json Crypto Escalation
+{
+  "ipn_token": "xyz789abc123",
+  "callback_url": "https://merchant.example.com/callback?invoice=456&key=[REDACTED]",
+  "txid_in": "0xabcdef1234567890...",
+  "txid_out": "0x0987654321fedcba...",
+  "address_in": "0x4D7a0Ac80Fd4D3D136220dde9cca3F87EbDcdf15",
+  "coin": "polygon/usdc",
+  "value_coin": "50.5",
+  "ticker": "polygon/usdc",
+  "timestamp": "2026-03-14T16:45:00Z",
+  "error_description": "Payment received but not forwarded after 30 confirmations"
+}
+```
+</CodeGroup>
+
+<Warning>
+  Always redact secrets from callback URLs before sharing. Include order ID parameters but mask authentication tokens.
+</Warning>
+
+## Change Management Rules
+
+<Steps>
+  <Step title="No Batch Rewrites">
+    Do not combine multiple high-risk changes in one deployment:
+    - ❌ Callback rewrite + fee model change + worker domain change
+    - ✅ One change at a time, validated before next
+  </Step>
+  
+  <Step title="Phase Rollout">
+    Deploy in phases with validation between each:
+    
+    **Phase 1: Direct Official Hosts**
+    - Use `api.paygate.to` and `checkout.paygate.to`
+    - Validate complete payment flow
+    - Monitor for 24-48 hours
+    
+    **Phase 2: Branded Domain Routing**
+    - Deploy Cloudflare Worker
+    - Test branded API and checkout URLs
+    - Monitor for issues
+    
+    **Phase 3: Affiliate Injection**
+    - Add affiliate wallet configuration
+    - Verify commission splitting
+    - Monitor payout routing
+    
+    **Phase 4: Sub-Affiliate Logic**
+    - Implement multi-tier commissions
+    - Validate fee mathematics
+    - Monitor all wallet payouts
+  </Step>
+  
+  <Step title="Re-check Live Sources">
+    Whenever task depends on current state, verify:
+    - Latest provider list: `curl https://api.paygate.to/v1/provider-status`
+    - Latest supported coins: `curl https://api.paygate.to/info.php`
+    - Current repo templates: `bash scripts/list_paygate_repos.sh`
+  </Step>
+</Steps>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Development Workflow" icon="code" href="/guides/development-workflow">
+    Build loop and validation scripts
+  </Card>
+  <Card title="Product Capabilities" icon="grid" href="/guides/product-capabilities">
+    Choose the right integration surface
+  </Card>
+  <Card title="Validation Tools" icon="wrench" href="/tools/overview">
+    Validation scripts and troubleshooting
+  </Card>
+  <Card title="API Reference" icon="book" href="/api/credit-card/overview">
+    Complete API documentation
+  </Card>
+</CardGroup>

@@ -1,0 +1,358 @@
+---
+title: Worker Audit
+description: Audit Cloudflare worker configuration for common issues
+---
+
+The `audit_worker_config.sh` script validates your Cloudflare worker configuration to ensure all required patterns are present and sample placeholders have been replaced.
+
+## Overview
+
+This tool checks your worker file for:
+- Required header forwarding (CORS, IP country)
+- Proper hostname rewriting
+- Sample domain and wallet placeholders
+- Standard upstream configuration patterns
+- Cloudflare-specific request handling
+
+## Usage
+
+```bash
+bash audit_worker_config.sh /path/to/worker.js
+```
+
+The script accepts either absolute or relative paths to your worker JavaScript file.
+
+## What It Checks
+
+### Required Patterns
+
+The audit ensures these critical patterns exist in your worker:
+
+<Steps>
+  <Step title="PGTO-IPCountry Header">
+    Verifies the worker forwards IP country information:
+    
+    ```javascript
+    headers.set('PGTO-IPCountry', request.cf?.country || 'XX');
+    ```
+    
+    **Why it matters:** Required for fraud detection and regional compliance.
+  </Step>
+  
+  <Step title="CORS Header Mutation">
+    Checks for Access-Control-Allow-Origin header handling:
+    
+    ```javascript
+    response.headers.set('Access-Control-Allow-Origin', '*');
+    ```
+    
+    **Why it matters:** Enables cross-origin requests from your frontend.
+  </Step>
+  
+  <Step title="Hostname Rewrite">
+    Validates proper URL hostname rewriting:
+    
+    ```javascript
+    url.hostname = new URL(targetUrl).hostname;
+    ```
+    
+    **Why it matters:** Routes requests through your custom domain.
+  </Step>
+  
+  <Step title="Target URL Variable">
+    Ensures targetUrl variable exists:
+    
+    ```javascript
+    const targetUrl = 'https://api.paygate.to';
+    ```
+    
+    **Why it matters:** Defines the upstream API endpoint.
+  </Step>
+</Steps>
+
+### Warnings (Non-Fatal)
+
+These patterns trigger warnings but don't fail the audit:
+
+| Pattern | Purpose | When to Ignore |
+|---------|---------|----------------|
+| `api.paygate.to` | Standard upstream | Using custom sub-affiliate worker |
+| `redirect: 'manual'` | Redirect handling | Not proxying redirects |
+| `request.cf?.country` | Cloudflare country detection | Using alternative geo detection |
+
+### Forbidden Patterns
+
+The audit fails if any sample placeholders remain:
+
+<Warning>
+These sample values must be replaced before deployment:
+</Warning>
+
+**Sample Domains:**
+- `checkout.example.com`
+- `api.example.com`
+- `www.example.com`
+- `api.white-labeled-domain.com`
+- `checkout.sub-affiliate-website.com`
+- `www.sub-affiliate-website.com`
+
+**Sample Wallet Addresses:**
+- `0x505e71695E9bc45943c58adEC1650577BcA68fD9` (EVM)
+- `bc1qx9t2l3pyny2spqpqlye8svce70nppwtaxwdrp4` (BTC)
+- `bitcoincash:qz6v8t9ajq79rrlnckv34am9cgp3dyuhrcj3npwtyh` (BCH)
+- `ltc1q7zhvk3xwhszepcplsyprzuh68xnw6mysd5k786` (LTC)
+- `D62eMUkApXg3R48CsVTyr8V4WFbeCijSyc` (DOGE)
+- `TAUN6FwrnwwmaEqYcckffC7wYmbaS6cBiX` (TRX/TRC20)
+- `CnkEQKAQ7s7ZtnRcoxahMaxv29rkQkTSLhA5cGosHDWp` (SOL)
+
+## Example Output
+
+### Successful Audit
+
+```bash
+$ bash audit_worker_config.sh worker.js
+RESULT: PASS
+```
+
+### Audit with Warnings
+
+```bash
+$ bash audit_worker_config.sh sub-affiliate-worker.js
+WARN: standard upstream api.paygate.to not found; verify this is an intentional downstream sub-affiliate worker
+RESULT: PASS WITH WARNINGS (1 warning(s))
+```
+
+### Failed Audit
+
+```bash
+$ bash audit_worker_config.sh worker.js
+FAIL: unreplaced sample checkout domain checkout.example.com
+FAIL: unreplaced sample EVM affiliate wallet
+FAIL: missing CORS response header mutation
+RESULT: FAILED (3 issue(s))
+```
+
+## Exit Codes
+
+| Code | Meaning |
+|------|----------|
+| 0 | Audit passed (with or without warnings) |
+| 1 | Audit failed - critical issues found |
+| 2 | Invalid usage (file not found, wrong arguments) |
+
+## Common Issues
+
+<AccordionGroup>
+  <Accordion title="Missing CORS response header mutation">
+    **Problem:** Worker doesn't set CORS headers
+    
+    **Solution:** Add CORS header handling:
+    
+    ```javascript
+    async function handleRequest(request) {
+      const response = await fetch(request);
+      const newResponse = new Response(response.body, response);
+      
+      // Add this
+      newResponse.headers.set('Access-Control-Allow-Origin', '*');
+      
+      return newResponse;
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="Missing host rewrite to targetUrl hostname">
+    **Problem:** Worker doesn't rewrite the hostname
+    
+    **Solution:** Update URL hostname before proxying:
+    
+    ```javascript
+    async function handleRequest(request) {
+      const url = new URL(request.url);
+      const targetUrl = 'https://api.paygate.to';
+      
+      // Add this
+      url.hostname = new URL(targetUrl).hostname;
+      
+      const modifiedRequest = new Request(url.toString(), request);
+      return fetch(modifiedRequest);
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="Missing PGTO-IPCountry header forwarding">
+    **Problem:** IP country not forwarded to upstream
+    
+    **Solution:** Add country header:
+    
+    ```javascript
+    async function handleRequest(request) {
+      const headers = new Headers(request.headers);
+      
+      // Add this
+      headers.set('PGTO-IPCountry', request.cf?.country || 'XX');
+      
+      const modifiedRequest = new Request(request.url, {
+        ...request,
+        headers
+      });
+      
+      return fetch(modifiedRequest);
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="Unreplaced sample domains or wallets">
+    **Problem:** Template placeholders still in code
+    
+    **Solution:** Replace all sample values with your actual configuration:
+    
+    ```javascript
+    // Before (WRONG)
+    const affiliateWallet = '0x505e71695E9bc45943c58adEC1650577BcA68fD9';
+    const checkoutDomain = 'checkout.example.com';
+    
+    // After (CORRECT)
+    const affiliateWallet = '0xYourActualWalletAddress';
+    const checkoutDomain = 'checkout.yourdomain.com';
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Dependencies
+
+The script requires:
+
+- **ripgrep (rg)** - Fast pattern matching
+- **bash** - Bourne Again Shell
+
+```bash
+# Install ripgrep
+brew install ripgrep          # macOS
+sudo apt install ripgrep      # Ubuntu/Debian
+sudo dnf install ripgrep      # Fedora/RHEL
+```
+
+## Integration with CI/CD
+
+### GitHub Actions
+
+```yaml
+name: Audit Worker
+
+on:
+  push:
+    paths:
+      - 'worker.js'
+  pull_request:
+    paths:
+      - 'worker.js'
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Install ripgrep
+        run: sudo apt-get update && sudo apt-get install -y ripgrep
+      
+      - name: Audit worker configuration
+        run: bash scripts/audit_worker_config.sh worker.js
+```
+
+### GitLab CI
+
+```yaml
+audit-worker:
+  image: ubuntu:latest
+  before_script:
+    - apt-get update && apt-get install -y ripgrep
+  script:
+    - bash scripts/audit_worker_config.sh worker.js
+  only:
+    changes:
+      - worker.js
+```
+
+### Pre-commit Hook
+
+```bash
+#!/bin/bash
+# .git/hooks/pre-commit
+
+if git diff --cached --name-only | grep -q 'worker.js'; then
+  echo "Auditing worker.js..."
+  bash scripts/audit_worker_config.sh worker.js || exit 1
+fi
+```
+
+## Worker Template Checklist
+
+Before deploying your worker, verify you've:
+
+- [ ] Replaced `checkout.example.com` with your checkout domain
+- [ ] Replaced `api.example.com` with your API domain
+- [ ] Updated all affiliate wallet addresses (EVM, BTC, etc.)
+- [ ] Set correct `targetUrl` for upstream API
+- [ ] Configured CORS headers for your frontend domains
+- [ ] Added PGTO-IPCountry header forwarding
+- [ ] Implemented proper hostname rewriting
+- [ ] Tested with `audit_worker_config.sh`
+
+## Advanced: Custom Checks
+
+You can extend the audit script with your own patterns:
+
+```bash
+#!/bin/bash
+# custom-audit.sh
+
+source scripts/audit_worker_config.sh
+
+# Add custom checks
+require_pattern "YOUR_CUSTOM_VAR" "missing custom configuration"
+forbid_pattern "DEBUG_MODE.*true" "debug mode enabled in production"
+warn_if_missing "rate-limit" "rate limiting not configured"
+```
+
+## Troubleshooting
+
+<Tabs>
+  <Tab title="Command not found: rg">
+    Install ripgrep:
+    
+    ```bash
+    # macOS
+    brew install ripgrep
+    
+    # Linux
+    sudo apt-get install ripgrep  # Ubuntu/Debian
+    sudo dnf install ripgrep      # Fedora/RHEL
+    ```
+  </Tab>
+  
+  <Tab title="File not found error">
+    Ensure the worker file path is correct:
+    
+    ```bash
+    # Check file exists
+    ls -l worker.js
+    
+    # Use absolute path
+    bash audit_worker_config.sh /full/path/to/worker.js
+    
+    # Or relative from current directory
+    bash audit_worker_config.sh ./worker.js
+    ```
+  </Tab>
+  
+  <Tab title="Permission denied">
+    Make the script executable:
+    
+    ```bash
+    chmod +x scripts/audit_worker_config.sh
+    bash scripts/audit_worker_config.sh worker.js
+    ```
+  </Tab>
+</Tabs>

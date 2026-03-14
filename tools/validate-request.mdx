@@ -1,0 +1,369 @@
+---
+title: Request Validation
+description: Validate PayGate API requests locally before deployment
+---
+
+The `validate_paygate_request.py` script validates and builds PayGate request URLs and JSON payloads with comprehensive parameter checking.
+
+## Overview
+
+This tool helps you:
+- Validate request parameters before making API calls
+- Build correctly formatted URLs for all PayGate endpoints
+- Test callback URLs and wallet addresses
+- Generate JSON payloads for POST requests
+- Catch parameter errors during development
+
+## Installation
+
+The script requires Python 3.7 or later with no external dependencies.
+
+```bash
+# Make the script executable
+chmod +x scripts/validate_paygate_request.py
+
+# Verify it works
+python scripts/validate_paygate_request.py --help
+```
+
+## Basic Usage
+
+```bash
+python validate_paygate_request.py \
+  --mode MODE \
+  [OPTIONS...]
+```
+
+## Request Modes
+
+The script supports all PayGate API modes:
+
+### Card Payment Modes
+
+- `wallet` - Generate encrypted wallet address
+- `affiliate` - Generate affiliate wallet address
+- `custom-affiliate` - Custom affiliate fee split
+- `custom-sub-affiliate` - Three-way fee split
+- `process-payment` - Direct card checkout
+- `pay` - Universal payment page
+- `convert` - Currency conversion
+- `payment-status` - Check payment status
+
+### Crypto Modes
+
+- `crypto-wallet` - Generate crypto wallet address
+- `crypto-affiliate` - Crypto affiliate wallet
+- `crypto-custom-affiliate` - Custom crypto affiliate split
+- `crypto-convert` - Crypto currency conversion
+- `crypto-info` - Cryptocurrency information
+- `crypto-aff-info` - Affiliate crypto information
+- `crypto-fees` - Fee information
+- `crypto-aff-fees` - Affiliate fee information
+- `crypto-qr` - QR code generation
+- `crypto-hosted` - Hosted crypto checkout
+- `crypto-multi-hosted-wallet` - Multi-network hosted wallet
+- `crypto-payment-status` - Check crypto payment status
+- `crypto-list` - List available cryptocurrencies
+- `crypto-aff-list` - List affiliate cryptocurrencies
+
+## Common Examples
+
+### Wallet Generation
+
+Generate a basic wallet address:
+
+```bash
+python validate_paygate_request.py \
+  --mode wallet \
+  --address 0xF977814e90dA44bFA03b6295A0616a897441aceC \
+  --callback 'https://merchant.example.com/callback?order_id=123'
+```
+
+**Output:**
+```
+VALIDATION: PASS
+MODE: wallet
+METHOD: GET
+URL: https://api.paygate.to/control/wallet.php?address=0xF977814e90dA44bFA03b6295A0616a897441aceC&callback=https%3A%2F%2Fmerchant.example.com%2Fcallback%3Forder_id%3D123
+```
+
+### Crypto Wallet
+
+Generate a crypto-specific wallet:
+
+```bash
+python validate_paygate_request.py \
+  --mode crypto-wallet \
+  --ticker polygon/usdc \
+  --address 0xF977814e90dA44bFA03b6295A0616a897441aceC \
+  --callback 'https://merchant.example.com/callback?invoice=123'
+```
+
+**Output:**
+```
+VALIDATION: PASS
+MODE: crypto-wallet
+METHOD: GET
+URL: https://api.paygate.to/crypto/polygon/usdc/wallet.php?address=0xF977814e90dA44bFA03b6295A0616a897441aceC&callback=https%3A%2F%2Fmerchant.example.com%2Fcallback%3Finvoice%3D123
+```
+
+### Card Checkout
+
+Validate a process-payment request:
+
+```bash
+python validate_paygate_request.py \
+  --mode process-payment \
+  --encrypted-address 'ENCODED_ADDRESS_FROM_WALLET_ENDPOINT' \
+  --amount 10.50 \
+  --provider moonpay \
+  --email customer@example.com \
+  --currency USD
+```
+
+**Output:**
+```
+VALIDATION: PASS
+MODE: process-payment
+METHOD: GET
+URL: https://checkout.paygate.to/process-payment.php?address=ENCODED_ADDRESS_FROM_WALLET_ENDPOINT&amount=10.50&email=customer%40example.com&currency=USD&provider=moonpay
+```
+
+### Multi-Network Hosted Wallet
+
+Generate a POST request with multiple network wallets:
+
+```bash
+python validate_paygate_request.py \
+  --mode crypto-multi-hosted-wallet \
+  --fiat-amount 139.99 \
+  --fiat-currency USD \
+  --callback 'https://merchant.example.com/callback?invoice=123' \
+  --network-wallet evm=0x4D7a0Ac80Fd4D3D136220dde9cca3F87EbDcdf15 \
+  --network-wallet btc=bc1q3fpa39wmztes85sxr4v7rjufd0eec7jpnxdmzl
+```
+
+**Output:**
+```
+VALIDATION: PASS
+MODE: crypto-multi-hosted-wallet
+METHOD: POST
+URL: https://api.paygate.to/crypto/multi-hosted-wallet.php
+JSON_BODY:
+{
+  "btc": "bc1q3fpa39wmztes85sxr4v7rjufd0eec7jpnxdmzl",
+  "callback": "https://merchant.example.com/callback?invoice=123",
+  "evm": "0x4D7a0Ac80Fd4D3D136220dde9cca3F87EbDcdf15",
+  "fiat_amount": 139.99,
+  "fiat_currency": "USD"
+}
+```
+
+## Parameter Reference
+
+### Required by Mode
+
+<Tabs>
+  <Tab title="wallet">
+    - `--address` - Your merchant wallet address
+    - `--callback` - Callback URL with unique query parameter
+  </Tab>
+  
+  <Tab title="crypto-wallet">
+    - `--ticker` - Crypto ticker (e.g., `polygon/usdc`, `btc`)
+    - `--address` - Your merchant wallet address
+    - `--callback` - Callback URL with unique query parameter
+  </Tab>
+  
+  <Tab title="process-payment">
+    - `--encrypted-address` - Encoded address from wallet endpoint
+    - `--amount` - Payment amount (decimal)
+    - `--provider` - Payment provider name
+    - `--email` - Customer email
+    - `--currency` - Three-letter currency code (e.g., USD)
+  </Tab>
+  
+  <Tab title="crypto-multi-hosted-wallet">
+    - `--fiat-amount` - Amount in fiat currency
+    - `--fiat-currency` - Three-letter currency code
+    - `--callback` - Callback URL with unique query parameter
+    - `--network-wallet` - One or more `network=address` pairs
+  </Tab>
+</Tabs>
+
+### Optional Parameters
+
+| Parameter | Description | Example |
+|-----------|-------------|----------|
+| `--affiliate` | Affiliate wallet address | `0x123...` |
+| `--sub-affiliate` | Sub-affiliate wallet address | `0x456...` |
+| `--affiliate-fee` | Affiliate fee (custom modes) | `0.49` |
+| `--merchant-fee` | Merchant fee (custom modes) | `0.50` |
+| `--sub-affiliate-fee` | Sub-affiliate fee | `0.33` |
+| `--domain` | Custom domain for branding | `checkout.example.com` |
+| `--logo` | Logo URL | `https://example.com/logo.png` |
+| `--background` | Background color/image | `#1a1a1a` |
+| `--theme` | UI theme | `dark` or `light` |
+| `--button` | Button color | `#0066cc` |
+| `--pending` | Accept pending transactions | `0` or `1` |
+| `--confirmations` | Required confirmations | `6` |
+| `--ipn-token` | Payment token for status check | `token123` |
+| `--payment-token` | Hosted checkout token | `pay_abc123` |
+| `--add-fees` | Add fees to amount | `0` or `1` |
+
+### Network Wallet Keys
+
+For `--network-wallet` parameter (crypto-multi-hosted-wallet mode):
+
+- `evm` - Ethereum and EVM-compatible chains
+- `btc` - Bitcoin
+- `bitcoincash` - Bitcoin Cash
+- `ltc` - Litecoin
+- `doge` - Dogecoin
+- `solana` - Solana
+- `trc20` - Tron TRC-20
+
+## Validation Rules
+
+### Callback URLs
+
+<Warning>
+Callback URLs must:
+- Start with `http://` or `https://`
+- Include a hostname
+- Contain at least one unique query parameter (e.g., `?order_id=123`)
+</Warning>
+
+```bash
+# Valid
+--callback 'https://merchant.com/callback?order_id=123'
+--callback 'https://api.merchant.com/ipn?invoice=abc&signature=xyz'
+
+# Invalid
+--callback 'https://merchant.com/callback'  # No query parameter
+--callback 'merchant.com/callback?id=1'      # Missing protocol
+```
+
+### Email Addresses
+
+Must match basic email format: `user@domain.tld`
+
+### Currency Codes
+
+Must be exactly 3 uppercase letters (e.g., `USD`, `EUR`, `CAD`)
+
+### Wallet Addresses
+
+For affiliate modes, merchant, affiliate, and sub-affiliate wallets must be distinct addresses.
+
+### Fee Splits
+
+For custom fee modes:
+- Two-way split: `affiliate_fee + merchant_fee = 0.99`
+- Three-way split: `affiliate_fee + merchant_fee + sub_affiliate_fee = 0.99`
+
+## Error Handling
+
+The script exits with:
+- **Exit code 0**: Validation passed
+- **Exit code 1**: Validation failed with error message on stderr
+- **Exit code 2**: Invalid usage or missing dependencies
+
+```bash
+# Example error output
+$ python validate_paygate_request.py --mode wallet --address 0x123
+ERROR: --callback is required for wallet generation modes
+```
+
+## Integration Example
+
+```python
+import subprocess
+import json
+
+def validate_paygate_request(mode, **params):
+    """Validate PayGate request and return URL."""
+    cmd = ['python', 'scripts/validate_paygate_request.py', '--mode', mode]
+    
+    for key, value in params.items():
+        if value is not None:
+            cmd.extend([f'--{key.replace("_", "-")}', str(value)])
+    
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    
+    if result.returncode != 0:
+        raise ValueError(f"Validation failed: {result.stderr}")
+    
+    # Parse output to extract URL
+    for line in result.stdout.split('\n'):
+        if line.startswith('URL:'):
+            return line.split('URL: ', 1)[1]
+    
+    raise ValueError("Could not extract URL from validation output")
+
+# Usage
+try:
+    url = validate_paygate_request(
+        'wallet',
+        address='0xF977814e90dA44bFA03b6295A0616a897441aceC',
+        callback='https://merchant.com/callback?order_id=123'
+    )
+    print(f"Validated URL: {url}")
+except ValueError as e:
+    print(f"Error: {e}")
+```
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="'callback must include at least one unique query parameter'">
+    Add a query parameter to your callback URL that uniquely identifies this transaction:
+    
+    ```bash
+    # Wrong
+    --callback 'https://merchant.com/callback'
+    
+    # Right
+    --callback 'https://merchant.com/callback?order_id=123'
+    ```
+  </Accordion>
+  
+  <Accordion title="'affiliate_fee + merchant_fee must equal 0.99'">
+    For custom fee splits, the fees must sum to exactly 0.99:
+    
+    ```bash
+    # Wrong (sums to 1.00)
+    --affiliate-fee 0.50 --merchant-fee 0.50
+    
+    # Right (sums to 0.99)
+    --affiliate-fee 0.49 --merchant-fee 0.50
+    ```
+  </Accordion>
+  
+  <Accordion title="'merchant, affiliate, and sub-affiliate wallets must be distinct'">
+    Each wallet address in the payment flow must be unique:
+    
+    ```bash
+    # Wrong (same address)
+    --address 0x123... --affiliate 0x123...
+    
+    # Right (different addresses)
+    --address 0x123... --affiliate 0x456...
+    ```
+  </Accordion>
+  
+  <Accordion title="'invalid ticker format'">
+    Tickers must be lowercase alphanumeric with optional slash:
+    
+    ```bash
+    # Wrong
+    --ticker POLYGON/USDC
+    --ticker polygon-usdc
+    
+    # Right
+    --ticker polygon/usdc
+    --ticker btc
+    --ticker bep20/usdt
+    ```
+  </Accordion>
+</AccordionGroup>

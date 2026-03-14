@@ -1,0 +1,396 @@
+---
+title: "Development Workflow"
+description: "Practical build loop and command sequence for implementing PayGate integrations"
+---
+
+<Info>
+  Last verified: 2026-03-14. Use this as the practical build loop for real implementation work.
+</Info>
+
+## Choose The Workstream
+
+Pick one primary workstream first to maintain focus and enable proper verification:
+
+<CardGroup cols={2}>
+  <Card title="Card API Integration" icon="credit-card">
+    Implement credit card and onramp payment acceptance
+  </Card>
+  <Card title="Crypto API Integration" icon="bitcoin">
+    Build self-hosted or multi-coin crypto payment flows
+  </Card>
+  <Card title="Cloudflare White-Label" icon="cloud">
+    Set up branded domain routing for resellers
+  </Card>
+  <Card title="Plugin/Module Rebrand" icon="puzzle-piece">
+    Customize and rebrand platform modules
+  </Card>
+  <Card title="No-Site Product Tooling" icon="link">
+    Deploy payment links or wallet generators
+  </Card>
+</CardGroup>
+
+<Warning>
+  If the request spans multiple workstreams, build and verify them in phases. Do not batch multiple workstreams into one deployment.
+</Warning>
+
+## Baseline Checks
+
+Run these validation scripts before coding:
+
+<Steps>
+  <Step title="Check PayGate Sources">
+    Verify all source references are current and accessible:
+    
+    ```bash
+    bash scripts/check_paygate_sources.sh
+    ```
+  </Step>
+  
+  <Step title="Run Preflight Validation">
+    Execute preflight checks to validate environment readiness:
+    
+    ```bash
+    bash scripts/paygate_preflight.sh
+    ```
+  </Step>
+  
+  <Step title="Verify Cloudflare Context (if applicable)">
+    If the task touches Cloudflare or branded domains, pair baseline checks with:
+    - Current project's live route configuration
+    - DNS records and propagation status
+    - Deployment authentication context
+  </Step>
+</Steps>
+
+## Card API Build Loop
+
+<Steps>
+  <Step title="Read API Documentation">
+    Review the complete card flow reference:
+    
+    ```bash
+    cat references/api-credit-card-flow.md
+    ```
+  </Step>
+  
+  <Step title="Validate Wallet Request">
+    Test the first-step wallet request locally:
+    
+    ```bash
+    python3 scripts/validate_paygate_request.py \
+      --mode wallet \
+      --address 0xF977814e90dA44bFA03b6295A0616a897441aceC \
+      --callback 'https://merchant.example.com/callback?order_id=123'
+    ```
+    
+    <Note>
+      Replace the address and callback URL with your actual merchant values.
+    </Note>
+  </Step>
+  
+  <Step title="Validate Checkout Request">
+    Test the payment processing request:
+    
+    ```bash
+    python3 scripts/validate_paygate_request.py \
+      --mode process-payment \
+      --encrypted-address 'ENCODED_ADDRESS' \
+      --amount 19.99 \
+      --provider moonpay \
+      --email buyer@example.com \
+      --currency USD
+    ```
+  </Step>
+  
+  <Step title="Implement Callback Handling">
+    Build idempotency and reconciliation storage for callbacks:
+    
+    - Store `ipn_token` for deduplication
+    - Persist transaction identifiers (`txid_in`, `txid_out`)
+    - Implement exactly-once order state updates
+  </Step>
+  
+  <Step title="Test Hosted Mode (if applicable)">
+    If using hosted multi-provider mode, validate the branded `pay.php` request.
+  </Step>
+</Steps>
+
+## Crypto API Build Loop
+
+<Steps>
+  <Step title="Read Crypto Flow Documentation">
+    Review the complete crypto API reference:
+    
+    ```bash
+    cat references/api-crypto-flow.md
+    ```
+  </Step>
+  
+  <Step title="Validate Self-Hosted Wallet Generation">
+    Test per-coin wallet generation:
+    
+    ```bash
+    python3 scripts/validate_paygate_request.py \
+      --mode crypto-wallet \
+      --ticker polygon/usdc \
+      --address 0xF977814e90dA44bFA03b6295A0616a897441aceC \
+      --callback 'https://merchant.example.com/callback?invoice=123'
+    ```
+  </Step>
+  
+  <Step title="Validate Conversion Logic">
+    Test fiat-to-crypto conversion or minimum amount lookups as needed for your implementation.
+  </Step>
+  
+  <Step title="Test Multi-Coin Hosted Mode">
+    If using hosted multi-coin mode, validate the POST payload:
+    
+    ```bash
+    python3 scripts/validate_paygate_request.py \
+      --mode crypto-multi-hosted-wallet \
+      --fiat-amount 139.99 \
+      --fiat-currency USD \
+      --callback 'https://merchant.example.com/callback?invoice=123' \
+      --network-wallet evm=0x4D7a0Ac80Fd4D3D136220dde9cca3F87EbDcdf15 \
+      --network-wallet btc=bc1q3fpa39wmztes85sxr4v7rjufd0eec7jpnxdmzl \
+      --network-wallet trc20=TXkAFu57udvWQpHvPmSAWS2tGvgYqbTYaz
+    ```
+  </Step>
+  
+  <Step title="Handle Pending Callbacks">
+    If using pending callbacks, explicitly test:
+    - `pending=1` parameter handling
+    - Plain-text `ok` response format
+    - Order state transitions from pending to confirmed
+  </Step>
+</Steps>
+
+<Warning>
+  Always respect minimum amounts. Sub-minimum payments can become stuck and are not automatically forwarded.
+</Warning>
+
+## White-Label Build Loop
+
+<Steps>
+  <Step title="Read Cloudflare Worker Guide">
+    Review the white-label implementation reference:
+    
+    ```bash
+    cat references/whitelabel-cloudflare-workers.md
+    ```
+  </Step>
+  
+  <Step title="Select Worker Variant">
+    Pick the smallest worker variant that satisfies your commercial model:
+    - Direct proxy (no affiliate)
+    - Affiliate injection (standard commission)
+    - Increased commission preset
+    - Sub-affiliate routing
+  </Step>
+  
+  <Step title="Replace Placeholders">
+    Update all configuration placeholders:
+    - Branded domain names
+    - Affiliate wallet addresses
+    - Commission percentages
+    - Upstream API endpoints
+  </Step>
+  
+  <Step title="Audit Worker Configuration">
+    Run static audit to catch configuration errors:
+    
+    ```bash
+    bash scripts/audit_worker_config.sh /absolute/path/to/worker.js
+    ```
+  </Step>
+  
+  <Step title="Deploy Worker">
+    Deploy through source-controlled flow where possible:
+    - Use Wrangler CLI for Cloudflare Workers
+    - Tag deployment with version/commit hash
+    - Document rollback revision
+  </Step>
+  
+  <Step title="Test Branded URLs">
+    Verify both integration points:
+    - Branded API endpoints (e.g., `api.yourbrand.com`)
+    - Branded checkout URLs (e.g., `checkout.yourbrand.com`)
+  </Step>
+</Steps>
+
+## Plugin / Module Rebrand Loop
+
+<Steps>
+  <Step title="List Available Repositories">
+    Check current official repository state:
+    
+    ```bash
+    bash scripts/list_paygate_repos.sh
+    ```
+  </Step>
+  
+  <Step title="Inspect Target Plugin">
+    Clone and review the exact plugin/module repository you are modifying.
+  </Step>
+  
+  <Step title="Replace Branding Carefully">
+    Update brand references while preserving functionality:
+    - Domain names and URLs
+    - Product names and descriptions
+    - Visual assets and logos
+    - Documentation links
+    
+    <Warning>
+      Keep callback/order logic unchanged unless the task explicitly requires modifications.
+    </Warning>
+  </Step>
+  
+  <Step title="Revalidate Integration">
+    After rebranding, re-run:
+    - Request validation scripts
+    - Payment smoke test with real provider
+    - Callback handling verification
+  </Step>
+</Steps>
+
+## Testing Strategy
+
+<Accordion title="Minimum Test Set">
+  Run all four validation categories before release:
+  
+  ### 1. Static Validation
+  
+  - Request builder output correctness
+  - Fee equation accuracy
+  - Wallet address distinctness (merchant vs. affiliate)
+  
+  ### 2. Integration Validation
+  
+  - Wallet generation succeeds for all required networks
+  - Checkout URL assembly is correct
+  - Callback updates order state exactly once
+  
+  ### 3. Runtime Validation
+  
+  - Low-value live payment completes end-to-end
+  - Payout observed on-chain
+  - Commission observed if affiliate mode enabled
+  
+  ### 4. Failure-Path Validation
+  
+  - Invalid fee totals rejected by validation
+  - Provider/ticker disabled or unavailable path handled gracefully
+  - Callback retry does not double-fulfill orders
+</Accordion>
+
+<Tabs>
+  <Tab title="Card Testing">
+    ```bash
+    # Test wallet request
+    python3 scripts/validate_paygate_request.py \
+      --mode wallet \
+      --address YOUR_MERCHANT_WALLET \
+      --callback YOUR_CALLBACK_URL
+    
+    # Test checkout request
+    python3 scripts/validate_paygate_request.py \
+      --mode process-payment \
+      --encrypted-address ENCODED_FROM_STEP1 \
+      --amount 10.00 \
+      --provider moonpay \
+      --email test@example.com \
+      --currency USD
+    ```
+  </Tab>
+  
+  <Tab title="Crypto Testing">
+    ```bash
+    # Test single-coin wallet
+    python3 scripts/validate_paygate_request.py \
+      --mode crypto-wallet \
+      --ticker polygon/usdc \
+      --address YOUR_MERCHANT_WALLET \
+      --callback YOUR_CALLBACK_URL
+    
+    # Test multi-coin hosted mode
+    python3 scripts/validate_paygate_request.py \
+      --mode crypto-multi-hosted-wallet \
+      --fiat-amount 50.00 \
+      --fiat-currency USD \
+      --callback YOUR_CALLBACK_URL \
+      --network-wallet evm=YOUR_EVM_WALLET
+    ```
+  </Tab>
+  
+  <Tab title="Worker Testing">
+    ```bash
+    # Audit worker configuration
+    bash scripts/audit_worker_config.sh /path/to/worker.js
+    
+    # Test branded API endpoint
+    curl https://api.yourbrand.com/v1/wallet \
+      -d "address=YOUR_WALLET" \
+      -d "callback=YOUR_CALLBACK"
+    
+    # Test branded checkout
+    curl https://checkout.yourbrand.com/pay.php
+    ```
+  </Tab>
+</Tabs>
+
+## Release Gate
+
+<Warning>
+  Do not release unless **all** criteria are true:
+</Warning>
+
+<Steps>
+  <Step title="Source Checks Pass">
+    ```bash
+    bash scripts/check_paygate_sources.sh
+    bash scripts/paygate_preflight.sh
+    ```
+    Both scripts must complete successfully.
+  </Step>
+  
+  <Step title="Worker Audit Passes">
+    For any Cloudflare Worker change:
+    ```bash
+    bash scripts/audit_worker_config.sh /path/to/worker.js
+    ```
+  </Step>
+  
+  <Step title="API Flow Validated">
+    The chosen API flow (card or crypto) was validated with the request builder script.
+  </Step>
+  
+  <Step title="End-to-End Payment Verified">
+    One complete payment cycle is documented:
+    - Wallet generated
+    - Customer completed payment
+    - Callback received and processed
+    - Payout confirmed on-chain
+    - Commission split verified (if applicable)
+  </Step>
+  
+  <Step title="Rollback Path Documented">
+    Document and test the rollback procedure before launch. See [Operations Runbook](/guides/operations-runbook) for details.
+  </Step>
+</Steps>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Product Capabilities" icon="grid" href="/guides/product-capabilities">
+    Choose the right PayGate surface for your integration
+  </Card>
+  <Card title="Operations Runbook" icon="book" href="/guides/operations-runbook">
+    Production deployment and incident response
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/credit-card/overview">
+    Detailed API endpoint documentation
+  </Card>
+  <Card title="Validation Tools" icon="wrench" href="/tools/overview">
+    Validation scripts and troubleshooting
+  </Card>
+</CardGroup>
