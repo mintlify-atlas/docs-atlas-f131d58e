@@ -1,0 +1,112 @@
+{
+  "projectType": "general",
+  "projectName": "PayGate Platform Whitelabel",
+  "projectDescription": "Comprehensive PayGate implementation and operations guide for credit-card gateway, crypto gateway, payment links, and white-label rebranding.",
+  "theme": "linden",
+  "primaryColor": "#4F46E5",
+  "lightColor": "#818CF8",
+  "darkColor": "#312E81",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "source-hierarchy"
+            ]
+          },
+          {
+            "group": "Implementation Guides",
+            "pages": [
+              "guides/development-workflow",
+              "guides/product-capabilities",
+              "guides/operations-runbook"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Credit Card Gateway",
+            "pages": [
+              "api/credit-card/overview",
+              "api/credit-card/wallet-generation",
+              "api/credit-card/checkout-flow",
+              "api/credit-card/callbacks",
+              "api/credit-card/provider-status"
+            ]
+          },
+          {
+            "group": "Crypto Gateway",
+            "pages": [
+              "api/crypto/overview",
+              "api/crypto/self-hosted-flow",
+              "api/crypto/hosted-checkout",
+              "api/crypto/affiliate-flows",
+              "api/crypto/supported-coins"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "White-Label",
+        "groups": [
+          {
+            "group": "Custom Domain Setup",
+            "pages": [
+              "whitelabel/overview",
+              "whitelabel/cloudflare-workers",
+              "whitelabel/worker-variants",
+              "whitelabel/affiliate-injection",
+              "whitelabel/deployment"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Tools",
+        "groups": [
+          {
+            "group": "Validation Scripts",
+            "pages": [
+              "tools/overview",
+              "tools/validate-request",
+              "tools/audit-worker",
+              "tools/check-sources",
+              "tools/preflight-checks"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Credit-card gateway API with multi-provider support",
+    "Crypto gateway with instant forwarding",
+    "White-label Cloudflare worker templates",
+    "Affiliate and sub-affiliate commission models",
+    "Validation and auditing tooling",
+    "Payment link and wallet generators",
+    "WooCommerce, WHMCS, OpenCart, PrestaShop plugins"
+  ],
+  "publicApiSurface": [
+    "/control/wallet.php - Generate encrypted receiving wallet",
+    "/control/affiliate.php - Default affiliate split",
+    "/control/custom-affiliate.php - Custom two-way split",
+    "/control/custom-sub-affiliate.php - Three-way split",
+    "/control/provider-status - Live provider catalog",
+    "/crypto/{ticker}/wallet.php - Create crypto receiving wallet",
+    "/crypto/{ticker}/info.php - Coin minimums and pricing",
+    "/crypto/multi-hosted-wallet.php - Hosted multi-coin checkout",
+    "validate_paygate_request.py - Request validation script",
+    "audit_worker_config.sh - Worker configuration audit",
+    "check_paygate_sources.sh - Source availability check",
+    "paygate_preflight.sh - Runtime preflight validation"
+  ]
+}
